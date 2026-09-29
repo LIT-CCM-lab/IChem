@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Internal
+
+- New `ICCore` module, first step of the IChem 6 molecular model: an
+  immutable topology (atoms, bonds, residues and perceived annotations stored
+  as indexed arrays) shared by several conformations (coordinate sets), and a
+  registry that merges identical topologies across input files (e.g. the
+  structures of a protein ensemble, or the poses of a docked ligand).
+  Molecules are still read and perceived by ICMole and converted; no tool uses
+  the new model yet, and outputs are unchanged.
+
 ## [IChem_5.3.14] - 2026-09-30
 
 ### Fixed

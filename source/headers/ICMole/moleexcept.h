@@ -104,6 +104,11 @@ namespace ICMole{
  *   VolSite  : 301xxxx
  *   Interactions: 302xxxx
  *   PDBConvert : 303xxxx
+ * ICCore: 5xxxxxx
+ *   Topology / TopologyBuilder : 501xxxx
+ *   AnnotationWriter / PerceptionPipeline : 502xxxx
+ *   Entity / EntityRegistry : 503xxxx
+ *   Legacy bridge : 504xxxx
  * ICTools: 9xxxxxx
  *  switch :    901xxxx
  *  BSACalc:    903xxxx

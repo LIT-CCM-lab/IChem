@@ -134,6 +134,12 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICPars/pharmwriter.cpp
     source/sources/ICPars/CHMParser.cpp
 
+    # Topology / conformation model (IChem 6 migration)
+    source/sources/ICCore/core_types.cpp
+    source/sources/ICCore/topology.cpp
+    source/sources/ICCore/entity.cpp
+    source/sources/ICCore/legacy_bridge.cpp
+
     # SVM code
     source/sources/ICSVM/svm_main.cpp
     source/sources/ICSVM/svm_learn.c
@@ -150,6 +156,7 @@ set_target_properties(ichem_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(ichem_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/source
+        ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICCore
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICMole
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICTools
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICPars

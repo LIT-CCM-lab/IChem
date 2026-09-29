@@ -32,3 +32,23 @@ add_test(
     NAME ICMole_molecule_unit
     COMMAND molecule_unit_tests
 )
+
+# ICCore/core_test.cpp: topology / conformation model, on test/dataset files
+add_executable(core_unit_tests
+    ICCore/core_test.cpp
+)
+
+target_link_libraries(core_unit_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(core_unit_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICCore_unit
+    COMMAND core_unit_tests
+)
