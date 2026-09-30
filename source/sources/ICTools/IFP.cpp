@@ -25,6 +25,8 @@ void IChemSwitch::helpIFP() const {
         << "  * -multi cross   Default: every receptor conformation with every ligand\n"
         << "                   conformation (1v1, 1vall or allvall from the inputs)\n"
         << "  * -multi paired  i-th receptor structure with i-th ligand conformation\n"
+        << "  * -threads N     Pairs computed by N threads (default 1, 0: all cores);\n"
+        << "                   the output does not depend on N\n"
         << "  * Nothing is printed: two files per complex (receptor r, ligand l) are\n"
         << "    written in the -o directory (default: current directory):\n"
         << "      IFP_R<r>_L<l>.txt   conformations, IFP definition, unique interactions,\n"

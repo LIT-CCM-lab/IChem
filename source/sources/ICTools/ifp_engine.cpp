@@ -3,6 +3,7 @@
 #include "headers/ICMole/similarity.h"
 #include <sstream>
 #include <cctype>
+#include <cstdlib>
 
 using namespace std;
 using namespace ICMole;
@@ -163,6 +164,14 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             }
             options.stackMerge = Interactions::parseStackMerge(value);
         }
+        else if (key == "-threads") {
+            char* end = nullptr;
+            const long n = std::strtol(value.c_str(), &end, 10);
+            if (value.empty() || *end != '\0' || n < 0 || n > 4096) {
+                throw MoleExcept(9020101, "IChem::IFP", "Option -threads requires a number of threads (0: all cores)");
+            }
+            options.threads = static_cast<unsigned>(n);
+        }
         else if (key == "-multi") {
             if (value == "cross") {
                 options.pairing = Pairing::CROSS;
@@ -296,7 +305,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             oss << "Unknown IFP option: " << key
                 << ". Allowed options include: "
                 << "--all, --basic, --weakh, --picat, --metal, --old, "
-                << "--solvent, --cofactor, --newH, -mergeStack, -multi, "
+                << "--solvent, --cofactor, --newH, -mergeStack, -multi, -threads, "
                 << "-name, -D_*, -d_*, -a_*, -at_*";
             throw MoleExcept(9020101, "IChem::IFP", oss.str());
         }

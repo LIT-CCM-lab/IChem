@@ -1,7 +1,9 @@
 #include "headers/ICTools/ifp_ensemble.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -9,7 +11,9 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <sstream>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 
@@ -64,6 +68,19 @@ struct InteractionKey {
     bool operator<(const InteractionKey& other) const {
         return std::tie(type, receptor, ligand) < std::tie(other.type, other.receptor, other.ligand);
     }
+};
+
+// Interactions and bitstring of one (receptor conformation, ligand
+// conformation) pair, computed independently of the other pairs
+struct PairRow {
+    InteractionKey key;
+    std::string    definition;  // type and both sides
+    std::string    value;       // distance <TAB> angle
+};
+
+struct PairResult {
+    std::vector<PairRow> rows;
+    std::string          bits;
 };
 
 // Output of one complex (receptor entity, ligand entity), written at the end
@@ -288,17 +305,17 @@ std::string fixed(double value, int decimals) {
     return oss.str();
 }
 
-void computePair(const ReceptorEntity& receptor, const ICInteract::ReceptorFrame& receptorFrame, std::size_t i,
-                 const LigandEntity& ligand, const ICCore::Conformation& ligandConformation, std::size_t j,
-                 const Layout& layout, const IFPOptions& options, const ICInteract::DetectionSettings& settings,
-                 ComplexOutput& output) {
+PairResult computePair(const ReceptorEntity& receptor, const ICInteract::ReceptorFrame& receptorFrame,
+                       const LigandEntity& ligand, const ICCore::Conformation& ligandConformation,
+                       const Layout& layout, const IFPOptions& options,
+                       const ICInteract::DetectionSettings& settings) {
 
     const ICInteract::LigandFrame ligandFrame(*ligand.sites, ligandConformation);
     const ICInteract::InteractionTable table = ICInteract::detect(receptorFrame, ligandFrame, settings);
     const ICCore::Topology& recTop = receptor.sites->topology();
     const ICCore::Topology& ligTop = ligand.sites->topology();
 
-    const std::string pair = std::to_string(i + 1) + '\t' + std::to_string(j + 1);
+    PairResult result;
     Fingerprint ifp(static_cast<unsigned int>(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue)));
 
     for (std::size_t row = 0; row < table.size(); ++row) {
@@ -314,22 +331,62 @@ void computePair(const ReceptorEntity& receptor, const ICInteract::ReceptorFrame
         const std::vector<ICCore::AtomIndex> receptorAtoms = ICInteract::siteAtoms(table, it.receptor, *receptor.sites);
         const std::vector<ICCore::AtomIndex> ligandAtoms   = ICInteract::siteAtoms(table, it.ligand, *ligand.sites);
 
-        InteractionKey key{static_cast<unsigned int>(it.kind), receptorAtoms, ligandAtoms};
-        std::sort(key.receptor.begin(), key.receptor.end());
-        std::sort(key.ligand.begin(), key.ligand.end());
-        const auto [found, inserted] = output.ids.emplace(std::move(key), output.ids.size() + 1);
-        const std::string id = std::to_string(found->second);
-        if (inserted) {
-            output.interactions.push_back(id + '\t' + std::string(ICInteract::kindName(it.kind)) + '\t'
-                                          + describeSide(recTop, receptorAtoms) + '\t'
-                                          + describeSide(ligTop, ligandAtoms));
-        }
-
-        const std::string angle = it.hasAngle() ? fixed(it.angle * 180 / M_PI, 2) : std::string("/");
-        output.values.push_back(id + '\t' + pair + '\t' + fixed(it.distance, 3) + '\t' + angle);
+        PairRow pairRow;
+        pairRow.key = {static_cast<unsigned int>(it.kind), receptorAtoms, ligandAtoms};
+        std::sort(pairRow.key.receptor.begin(), pairRow.key.receptor.end());
+        std::sort(pairRow.key.ligand.begin(), pairRow.key.ligand.end());
+        pairRow.definition = std::string(ICInteract::kindName(it.kind)) + '\t'
+                           + describeSide(recTop, receptorAtoms) + '\t'
+                           + describeSide(ligTop, ligandAtoms);
+        pairRow.value = fixed(it.distance, 3) + '\t'
+                      + (it.hasAngle() ? fixed(it.angle * 180 / M_PI, 2) : std::string("/"));
+        result.rows.push_back(std::move(pairRow));
     }
 
-    output.bits.push_back(pair + '\t' + ifp.toString());
+    result.bits = ifp.toString();
+    return result;
+}
+
+// Interaction ids are given in order of first appearance: pairs must be
+// appended in output order
+void appendPair(ComplexOutput& output, std::size_t i, std::size_t j, PairResult& result) {
+    const std::string pair = std::to_string(i + 1) + '\t' + std::to_string(j + 1);
+    for (PairRow& row : result.rows) {
+        const auto [found, inserted] = output.ids.emplace(std::move(row.key), output.ids.size() + 1);
+        const std::string id = std::to_string(found->second);
+        if (inserted) output.interactions.push_back(id + '\t' + row.definition);
+        output.values.push_back(id + '\t' + pair + '\t' + row.value);
+    }
+    output.bits.push_back(pair + '\t' + result.bits);
+}
+
+// body(k) for k in [0, n), on up to `threads` threads; the first exception is rethrown
+template <class Body>
+void parallelFor(std::size_t n, unsigned threads, Body&& body) {
+    if (threads <= 1 || n <= 1) {
+        for (std::size_t k = 0; k < n; ++k) body(k);
+        return;
+    }
+
+    std::atomic<std::size_t> next{0};
+    std::exception_ptr error;
+    std::mutex errorMutex;
+    auto worker = [&]() {
+        try {
+            for (std::size_t k = next.fetch_add(1); k < n; k = next.fetch_add(1)) body(k);
+        }
+        catch (...) {
+            std::lock_guard<std::mutex> lock(errorMutex);
+            if (!error) error = std::current_exception();
+            next = n;
+        }
+    };
+
+    std::vector<std::thread> pool;
+    const std::size_t numThreads = std::min<std::size_t>(threads, n);
+    for (std::size_t t = 0; t < numThreads; ++t) pool.emplace_back(worker);
+    for (std::thread& thread : pool) thread.join();
+    if (error) std::rethrow_exception(error);
 }
 
 std::string modeName(std::size_t numReceptors, std::size_t numLigands, Pairing pairing) {
@@ -473,44 +530,53 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
 
     const ICInteract::DetectionSettings settings = detectionSettings(options);
 
-    // Receptor conformation being processed (its KD-tree is built once per conformation)
-    std::size_t currentR = NO_POSITION, currentI = NO_POSITION;
-    std::unique_ptr<ICInteract::ReceptorFrame> receptorFrame;
-    auto moveReceptor = [&](std::size_t r, std::size_t i) {
-        if (r == currentR && i == currentI) return;
-        receptorFrame = std::make_unique<ICInteract::ReceptorFrame>(
-            *receptors[r].sites, registry.entity(receptors[r].entity).conformation(i));
-        currentR = r;
-        currentI = i;
-    };
-    auto ligandConformation = [&](std::size_t l, std::size_t j) -> const ICCore::Conformation& {
-        return registry.entity(ligands[l].entity).conformation(j);
-    };
-
+    // Pairs in output order
+    struct PairTask { std::size_t r, i, l, j; };
+    std::vector<PairTask> tasks;
     if (options.pairing == Pairing::CROSS) {
         for (std::size_t r = 0; r < receptors.size(); ++r) {
             const std::size_t numI = registry.entity(receptors[r].entity).numConformations();
-            for (std::size_t i = 0; i < numI; ++i) {
-                moveReceptor(r, i);
+            for (std::size_t i = 0; i < numI; ++i)
                 for (std::size_t l = 0; l < ligands.size(); ++l) {
                     const std::size_t numJ = registry.entity(ligands[l].entity).numConformations();
-                    for (std::size_t j = 0; j < numJ; ++j) {
-                        computePair(receptors[r], *receptorFrame, i, ligands[l], ligandConformation(l, j), j,
-                                    layout, options, settings, outputs[{r, l}]);
-                    }
+                    for (std::size_t j = 0; j < numJ; ++j) tasks.push_back({r, i, l, j});
                 }
-            }
         }
     }
     else {
-        for (std::size_t k = 0; k < receptorRefs.size(); ++k) {
-            const std::size_t r = receptorSlot.at(receptorRefs[k].entity);
-            const std::size_t l = ligandSlot.at(ligandRefs[k].entity);
-            const std::size_t i = receptorRefs[k].conformation;
-            const std::size_t j = ligandRefs[k].conformation;
-            moveReceptor(r, i);
-            computePair(receptors[r], *receptorFrame, i, ligands[l], ligandConformation(l, j), j,
-                        layout, options, settings, outputs[{r, l}]);
+        for (std::size_t k = 0; k < receptorRefs.size(); ++k)
+            tasks.push_back({receptorSlot.at(receptorRefs[k].entity), receptorRefs[k].conformation,
+                             ligandSlot.at(ligandRefs[k].entity), ligandRefs[k].conformation});
+    }
+
+    // One frame (KD-tree, ring geometry) per receptor conformation, shared read-only
+    std::map<std::pair<std::size_t, std::size_t>, std::unique_ptr<ICInteract::ReceptorFrame>> frames;
+    for (const PairTask& task : tasks) {
+        auto& frame = frames[{task.r, task.i}];
+        if (!frame) {
+            frame = std::make_unique<ICInteract::ReceptorFrame>(
+                *receptors[task.r].sites, registry.entity(receptors[task.r].entity).conformation(task.i));
+        }
+    }
+
+    // Pairs computed in parallel by chunks, appended in output order: the
+    // output does not depend on the number of threads
+    const unsigned threads = options.threads == 0 ? std::max(1u, std::thread::hardware_concurrency())
+                                                  : options.threads;
+    constexpr std::size_t CHUNK = 1024;
+    std::vector<PairResult> results;
+    for (std::size_t first = 0; first < tasks.size(); first += CHUNK) {
+        const std::size_t count = std::min(CHUNK, tasks.size() - first);
+        results.assign(count, PairResult{});
+        parallelFor(count, threads, [&](std::size_t k) {
+            const PairTask& task = tasks[first + k];
+            results[k] = computePair(receptors[task.r], *frames.at({task.r, task.i}),
+                                     ligands[task.l], registry.entity(ligands[task.l].entity).conformation(task.j),
+                                     layout, options, settings);
+        });
+        for (std::size_t k = 0; k < count; ++k) {
+            const PairTask& task = tasks[first + k];
+            appendPair(outputs[{task.r, task.l}], task.i, task.j, results[k]);
         }
     }
 

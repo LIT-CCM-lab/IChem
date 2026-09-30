@@ -65,6 +65,9 @@ struct IFPOptions {
     Pairing pairing = Pairing::CROSS;
     bool pairingGiven = false; // -multi given (refused by the Tanimoto modes)
 
+    // Threads computing the pairs of the ensemble mode (-threads, 0: all cores)
+    unsigned threads = 1;
+
     bool includeSolvent = true;
     bool includeCofactor = true;
     bool oldHydrophobic  = true;

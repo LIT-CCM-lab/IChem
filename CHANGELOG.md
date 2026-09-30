@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or allvall, from the inputs), or the i-th with the i-th with `-multi paired`.
   A warning is printed when a conformation would be perceived differently from
   the first one of its topology (the first one is kept).
+- `-threads N` (ensemble mode): the receptor x ligand conformation pairs are
+  computed by N threads (default 1, 0 for all cores); output files do not
+  depend on N.
 - Two files per complex (receptor topology r, ligand topology l), with the
   same IFP residue definition for every file of a run:
   `IFP_R<r>_L<l>.txt` (conformations, IFP definition, unique interactions with
