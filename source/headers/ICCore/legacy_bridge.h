@@ -2,6 +2,7 @@
 #define ICCORE_LEGACY_BRIDGE_H
 
 #include <memory>
+#include <span>
 #include <string>
 
 #include "headers/ICCore/sources.h"
@@ -40,6 +41,23 @@ Record recordFromLegacy(const ICMole::Molecule& molecule,
                         ConformationInfo info,
                         const LegacyPreparation& prepared = {});
 
+/**
+ * @brief Convert several legacy molecules into one record (e.g. every record
+ * of a receptor file, loaded together by MoleReader::loadInComplex): atoms,
+ * residues, chains, bonds and rings are concatenated in molecule order.
+ */
+Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
+                        ConformationInfo info,
+                        const LegacyPreparation& prepared = {});
+
+/**
+ * @brief Move the atoms of legacy molecules to a conformation of their record
+ * (same molecules, in the same order as for recordFromLegacy)
+ * @throw MoleExcept 5040301 when the atom counts differ
+ */
+void applyConformation(const Conformation& conformation,
+                       std::span<ICMole::Molecule* const> molecules);
+
 /** @brief Entity role of a legacy MoleType */
 EntityRole roleFromMoleType(unsigned int moleType);
 
@@ -60,11 +78,18 @@ public:
 
     bool next(Record& record) override;
 
+    /**
+     * @brief Legacy molecule of the record returned by the last next() call,
+     * nullptr when already taken
+     */
+    std::unique_ptr<ICMole::Molecule> takeLastMolecule();
+
 private:
     std::unique_ptr<ICMole::MoleReader> reader_;
     std::string                         path_;
     unsigned int                        moleType_;
     std::size_t                         numRecords_ = 0;
+    std::unique_ptr<ICMole::Molecule>   lastMolecule_;
 };
 
 }

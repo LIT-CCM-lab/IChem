@@ -6,6 +6,7 @@
 #include <numeric>
 #include <algorithm>
 #include <tuple>
+#include <unordered_map>
 #include "headers/ICCalcs/interaction.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/box.h"
@@ -127,32 +128,15 @@ void Interactions::addInteraction(InterResults& interResult, Atom& atomP, Atom& 
 // ║ * Handles hydrogen and weak hydrogen bonds, hydrophobic, ionic, metal and aromatic interactions      ║
 // ╚══════════════════════════════════════════════════════════════════════════════════════════════════════╝
 
-void Interactions::detectInteractions(Molecule& ligand, InterResults& interResult, bool wMerge, bool oldh) const {
-    
-    double dist;
-    int NInter = 0;
-    double min_allowed_dist = params.dist_Arom;
-    double max_allowed_dist = std::max({ params.Dist_H, params.Dist_Hyd, params.Dist_Ionic, params.Dist_Metal, params.Dist_Arom, params.Dist_PiCation, params.Dist_WHBond });
+std::shared_ptr<Interactions::ReceptorSearch> Interactions::buildReceptorSearch() const {
 
-    
-    // Build KD-tree on protein atoms
-    NeighborSearch neighborSearch;
+    auto receptor = std::make_shared<ReceptorSearch>();
     std::vector<std::array<double,3>> proteinPoints;
-    std::vector<Atom*> proteinAtoms;
 
-    
-    for (auto itM = complex.firstMole(); itM != complex.lastMole(); ++itM) {
-        Molecule* mol = *itM;
-
-        for(auto itC = mol->firstCycle(); itC != mol->lastCycle(); ++itC) {
-            (*itC)->getFixpos();
-        }
-    }
-    
     // Helper to add an atom
-    auto push = [&](Atom* a) { 
+    auto push = [&](Atom* a) {
         proteinPoints.push_back({ a->fixpos.x, a->fixpos.y, a->fixpos.z });
-        proteinAtoms.push_back(a);
+        receptor->atoms.push_back(a);
     };
 
     for (ItCAtom it = complex.firstAtom(); it != complex.lastAtom(); ++it) {
@@ -163,20 +147,56 @@ void Interactions::detectInteractions(Molecule& ligand, InterResults& interResul
 
     // Push manually the dummy atoms
     for (auto m = complex.firstMole(MoleType::PROTEIN); m != complex.lastMole(MoleType::PROTEIN); ++m) {
-        
+
         Molecule* prot = *m;
         for (auto itC = prot->firstCycle(); itC != prot->lastCycle(); ++itC) {
             Cycle* cy = *itC;
-            if (!cy->isAromatic()) 
-                continue;   
+            if (!cy->isAromatic())
+                continue;
 
-            cy->getFixpos();                       
-            Atom* ctr = &cy->getCenter();          
+            cy->getFixpos();
+            Atom* ctr = &cy->getCenter();
             push(ctr);
         }
     }
 
-    neighborSearch.build(proteinPoints);
+    receptor->search.build(proteinPoints);
+    return receptor;
+}
+
+void Interactions::prepareReceptor() {
+
+    for (auto itM = complex.firstMole(); itM != complex.lastMole(); ++itM) {
+        Molecule* mol = *itM;
+
+        for(auto itC = mol->firstCycle(); itC != mol->lastCycle(); ++itC) {
+            (*itC)->getFixpos();
+        }
+    }
+    preparedReceptor = buildReceptorSearch();
+}
+
+void Interactions::detectInteractions(Molecule& ligand, InterResults& interResult, bool wMerge, bool oldh) const {
+
+    double dist;
+    int NInter = 0;
+    double min_allowed_dist = params.dist_Arom;
+    double max_allowed_dist = std::max({ params.Dist_H, params.Dist_Hyd, params.Dist_Ionic, params.Dist_Metal, params.Dist_Arom, params.Dist_PiCation, params.Dist_WHBond });
+
+
+    for (auto itM = complex.firstMole(); itM != complex.lastMole(); ++itM) {
+        Molecule* mol = *itM;
+
+        for(auto itC = mol->firstCycle(); itC != mol->lastCycle(); ++itC) {
+            (*itC)->getFixpos();
+        }
+    }
+
+    // KD-tree on protein atoms: prepared once for several ligands, or built here
+    const std::shared_ptr<const ReceptorSearch> receptor =
+        preparedReceptor ? preparedReceptor : buildReceptorSearch();
+    const NeighborSearch& neighborSearch   = receptor->search;
+    const std::vector<Atom*>& proteinAtoms = receptor->atoms;
 
     // Prepare ligand points    
     std::vector<std::array<double,3>> ligandPoints;
@@ -567,7 +587,7 @@ void Interactions::checkAromaticHydrophobicInteractions(Molecule& ligand, Molecu
     }
 }
 
-void Interactions::processAromaticInteractions(Molecule& ligand, NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const {
+void Interactions::processAromaticInteractions(Molecule& ligand, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const {
     
     using Contact = NeighborSearch::Contact;
 
@@ -703,7 +723,7 @@ void Interactions::processAromaticInteractions(Molecule& ligand, NeighborSearch&
     }
 }
 
-void Interactions::processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const {
+void Interactions::processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const {
     
     if (!wInterType[InterType::HYDROPHOBIC])
         return;
@@ -1001,6 +1021,7 @@ void Interactions::mergeStackings(Molecule& ligand, InterResults& interResult) c
             merged.protCentroid   = centroidP;
             merged.ligCentroid    = centroidL;
             merged.mergedLigAtoms = atomsL;
+            merged.mergedProtAtoms = atomsP;
 
             for (size_t idx : stack) inters[idx].merged_to = merged.point;
             inters.push_back(merged);
@@ -1730,17 +1751,19 @@ Fingerprint& Interactions::generateTriplets(InterResults& interResult,const bool
 }
 
 
-namespace {
+// ╔══════════════════════════════════════════════════════════════════════════╗
+// ║                                IFP LAYOUT                                ║
+// ╚══════════════════════════════════════════════════════════════════════════╝
 
-// 11 bits per residue
-constexpr short BITS_PER_RESIDUE_NEW = 11;
+namespace {
 
 // Must match the FLAG_OLD_LAYOUT used in parseIFPOptions
 constexpr unsigned FLAG_OLD_LAYOUT = 1u << 31;
 
-// Map interaction type value: base bit index (0..10), or -1 if not encoded
-int mapInterTypeToBit(unsigned int inter) {
-    switch (inter) {
+} // namespace
+
+int ICMole::ifpInteractionBit(unsigned int interaction) {
+    switch (interaction) {
         case InterType::HYDROPHOBIC:   return 0;  // [0] hydrophobic
         case InterType::ARFACEFACE:    return 1;  // [1] aromatic F-F
         case InterType::AREDGEFACE:    return 2;  // [2] aromatic E-F
@@ -1758,33 +1781,26 @@ int mapInterTypeToBit(unsigned int inter) {
     }
 }
 
-} // namespace
-
-
-void Interactions::detectIFPTypes(const unsigned int& activeBits) {
-
-    const bool isOldLayout = (activeBits & FLAG_OLD_LAYOUT) != 0u;
-    const unsigned coreBits = activeBits & ~FLAG_OLD_LAYOUT;
-    const short bitsPerResidue = isOldLayout ? 7 : BITS_PER_RESIDUE_NEW;
-
-    for (unsigned int type = 0; type < NB_INTTYPE; ++type) {
-        const int bit = mapInterTypeToBit(type);
-        wInterType[type] = bit >= 0 && bit < bitsPerResidue && (coreBits & (1u << bit)) != 0u;
-    }
+short ICMole::ifpBitsPerResidue(unsigned int activeBits) {
+    // "old" 7-bit fingerprint, or 11 bits per residue
+    return (activeBits & FLAG_OLD_LAYOUT) != 0u ? 7 : 11;
 }
 
-
-void Interactions::genIFP(InterResults& interResult, const unsigned int& activeBits) const {
-
-    // Is this an "old" 7-bit fingerprint?
-    const bool isOldLayout = (activeBits & FLAG_OLD_LAYOUT) != 0u;
-
-    // Mask of real interaction bits (0..10), without the layout flag
+bool ICMole::ifpBitActive(unsigned int activeBits, int bit) {
+    // Mask of real interaction bits (0..10), without the layout flag: the
+    // 11-bit mask from --all/--basic/...; the bit must also fit the layout
     const unsigned coreBits = activeBits & ~FLAG_OLD_LAYOUT;
+    return bit >= 0
+        && bit < ifpBitsPerResidue(activeBits)
+        && (coreBits & (1u << bit)) != 0u;
+}
 
-    // Number of bits per residue actually used
-    const short bitsPerResidue = isOldLayout ? 7 : BITS_PER_RESIDUE_NEW;
+void Interactions::detectIFPTypes(const unsigned int& activeBits) {
+    for (unsigned int type = 0; type < NB_INTTYPE; ++type)
+        wInterType[type] = ifpBitActive(activeBits, ifpInteractionBit(type));
+}
 
+std::vector<Residu*> ICMole::ifpResidues(const Complex& complex) {
     std::map<int,Residu*> NumtoRes;
     for (ItCRes itR = complex.firstResidu(); itR != complex.lastResidu(); ++itR) {
         Residu *res = *itR;
@@ -1800,81 +1816,98 @@ void Interactions::genIFP(InterResults& interResult, const unsigned int& activeB
         NumtoRes.insert(std::pair<int,Residu*>(res->getNum(), res));
     }
 
-    std::multimap<Residu*,InterPoint*> listRes;
+    std::vector<Residu*> residues;
+    residues.reserve(NumtoRes.size());
+    for (const auto& entry : NumtoRes) residues.push_back(entry.second);
+    return residues;
+}
 
-    for (size_t i = 0; i < interResult.listInters.size(); ++i) {
-        InterPoint& interP = interResult.listInters.at(i);
-        if (interP.merged_to != -1) continue;
-
-        // A receptor ring centre (stackings, pi-cation) belongs to the
-        // placeholder residue of ring centres: credit the ring's residue
-        Residu *res = interP.Prot_Ref->getResidu();
-        const Cycle* cyc = interP.Prot_Ref->getParent().getCycleFromCenter(interP.Prot_Ref);
-        if (cyc != nullptr)
-        {
-            res = cyc->getAtom(0)->getResidu();
-        }
-        listRes.insert(std::pair<Residu*,InterPoint*>(res, &interP));
+Residu* ICMole::ifpResidueOf(const InterPoint& interP) {
+    // A receptor ring centre (stackings, pi-cation) belongs to the
+    // placeholder residue of ring centres: credit the ring's residue
+    const Cycle* cyc = interP.Prot_Ref->getParent().getCycleFromCenter(interP.Prot_Ref);
+    if (cyc != nullptr)
+    {
+        return cyc->getAtom(0)->getResidu();
     }
+    return interP.Prot_Ref->getResidu();
+}
 
-    // Length = number of residues * bitsPerResidue
-    interResult.IFP = Fingerprint(NumtoRes.size() * bitsPerResidue);
-
-    int NRes = 0;
+std::string ICMole::ifpResidueLabel(const Residu& residue, short bitsPerResidue) {
     std::ostringstream oss;
 
-    for (std::map<int,Residu*>::iterator it = NumtoRes.begin(); it != NumtoRes.end(); ++it) {
-        auto ret = listRes.equal_range((*it).second);
-
-        for (std::multimap<Residu*,InterPoint*>::iterator it2 = ret.first; it2 != ret.second; ++it2) {
-            InterPoint* ip = (*it2).second;
-
-            int basePos = mapInterTypeToBit(ip->interaction);
-            if (basePos < 0)
-                continue; // type not encoded in our 11 slot scheme
-
-            // coreBits is the 11-bit mask from --all/--basic/...
-            if ((coreBits & (1u << basePos)) == 0u)
-                continue; // interaction disabled in this profile
-
-            // Should never happen, but safe for old 7-bit layout vs indices >=7
-            if (basePos >= bitsPerResidue)
-                continue;
-
-            interResult.IFP.bitOn(NRes * bitsPerResidue + basePos);
-        }
-
-        interResult.IFPString += "|";
-        oss.str("");
-        oss.clear();
-
-        if ((*it).second->getResType() == ResType::STD_AA) {
-            bool found = false;
-            for (size_t pData = 0; pData < NBAA; ++pData) {
-                if (AAcid[pData].name == (*it).second->getName()) {
-                    oss << AAcid[pData].code << (*it).second->getFNum();
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                oss << (*it).second->getName() << (*it).second->getFNum();
+    if (residue.getResType() == ResType::STD_AA) {
+        bool found = false;
+        for (size_t pData = 0; pData < NBAA; ++pData) {
+            if (AAcid[pData].name == residue.getName()) {
+                oss << AAcid[pData].code << residue.getFNum();
+                found = true;
+                break;
             }
         }
-        else {
-            oss << (*it).second->getName() << (*it).second->getFNum();
+        if (!found) {
+            oss << residue.getName() << residue.getFNum();
         }
+    }
+    else {
+        oss << residue.getName() << residue.getFNum();
+    }
 
-        interResult.IFPString += (*it).second->getChainName();
+    std::string label = "|" + residue.getChainName();
 
-        // spacing: width == bitsPerResidue (7 for old, 11 for new)
-        for (int ni = 0; ni < bitsPerResidue - static_cast<int>(oss.str().length()) - 2; ++ni) {
-            interResult.IFPString += " ";
-        }
+    // spacing: width == bitsPerResidue (7 for old, 11 for new)
+    for (int ni = 0; ni < bitsPerResidue - static_cast<int>(oss.str().length()) - 2; ++ni) {
+        label += " ";
+    }
+    return label + oss.str();
+}
 
-        interResult.IFPString += oss.str();
 
-        ++NRes;
+std::string ICMole::interactionName(unsigned int interaction) {
+    switch (interaction) {
+        case InterType::HBOND_LIG:   return "HBond_LIG";
+        case InterType::HBOND_PROT:  return "HBond_PROT";
+        case InterType::IONIC_LIG:   return "Ionic_LIG";
+        case InterType::IONIC_PROT:  return "Ionic_PROT";
+        case InterType::METAL:       return "Metal_Acceptor";
+        case InterType::HYDROPHOBIC: return "Hydrophobic";
+        case InterType::ARFACEFACE:  return "Aromatic_Face/Face";
+        case InterType::AREDGEFACE:  return "Aromatic_Edge/Face";
+        case InterType::PICATION:    return "Pi/Cation";
+        case InterType::WHBOND_LIG:  return "Weak_HBond_LIG";
+        case InterType::WHBOND_PROT: return "Weak_HBond_PROT";
+        default:                     return "Unknown";
+    }
+}
+
+
+void Interactions::genIFP(InterResults& interResult, const unsigned int& activeBits) const {
+
+    const short bitsPerResidue = ifpBitsPerResidue(activeBits);
+    const std::vector<Residu*> residues = ifpResidues(complex);
+
+    // Position of each residue in the fingerprint (lookup only)
+    std::unordered_map<const Residu*, size_t> position;
+    for (size_t r = 0; r < residues.size(); ++r) position.emplace(residues[r], r);
+
+    // Length = number of residues * bitsPerResidue
+    interResult.IFP = Fingerprint(residues.size() * bitsPerResidue);
+
+    for (const InterPoint& interP : interResult.listInters) {
+        if (interP.merged_to != -1) continue;
+
+        const auto found = position.find(ifpResidueOf(interP));
+        if (found == position.end()) continue;
+
+        // Type not encoded in our 11 slot scheme, or disabled in this profile
+        const int bit = ifpInteractionBit(interP.interaction);
+        if (!ifpBitActive(activeBits, bit)) continue;
+
+        interResult.IFP.bitOn(found->second * bitsPerResidue + bit);
+    }
+
+    for (const Residu* res : residues) {
+        interResult.IFPString += ifpResidueLabel(*res, bitsPerResidue);
     }
 }
 

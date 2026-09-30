@@ -127,11 +127,12 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
 
     Profile profile = Profile::None;
 
-    auto selectProfile = [&](Profile p) {
+    auto selectProfile = [&](Profile p, const std::string& name) {
         if (profile != Profile::None) {
             throw MoleExcept(9020101, "IChem::IFP", "Options --all, --weakh, --picat, --metal, --basic and --old are mutually exclusive");
         }
         profile = p;
+        options.profileName = name.substr(2);
     };
 
     for (const auto& keyvalue : optionsValues) {
@@ -162,25 +163,37 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             }
             options.stackMerge = Interactions::parseStackMerge(value);
         }
+        else if (key == "-multi") {
+            if (value == "cross") {
+                options.pairing = Pairing::CROSS;
+            }
+            else if (value == "paired") {
+                options.pairing = Pairing::PAIRED;
+            }
+            else {
+                throw MoleExcept(9020101, "IChem::IFP", "Option -multi requires a value: cross or paired");
+            }
+            options.pairingGiven = true;
+        }
 
         // Profiles
         else if (key == "--all") {
-            selectProfile(Profile::All);
+            selectProfile(Profile::All, key);
         }
         else if (key == "--weakh") {
-            selectProfile(Profile::WeakH);
+            selectProfile(Profile::WeakH, key);
         }
         else if (key == "--picat") {
-            selectProfile(Profile::PiCat);
+            selectProfile(Profile::PiCat, key);
         }
         else if (key == "--metal") {
-            selectProfile(Profile::Metal);
+            selectProfile(Profile::Metal, key);
         }
         else if (key == "--basic") {
-            selectProfile(Profile::Basic);
+            selectProfile(Profile::Basic, key);
         }
         else if (key == "--old") {
-            selectProfile(Profile::Old);
+            selectProfile(Profile::Old, key);
         }
 
         // Max distances
@@ -283,7 +296,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             oss << "Unknown IFP option: " << key
                 << ". Allowed options include: "
                 << "--all, --basic, --weakh, --picat, --metal, --old, "
-                << "--solvent, --cofactor, --newH, -mergeStack, "
+                << "--solvent, --cofactor, --newH, -mergeStack, -multi, "
                 << "-name, -D_*, -d_*, -a_*, -at_*";
             throw MoleExcept(9020101, "IChem::IFP", oss.str());
         }

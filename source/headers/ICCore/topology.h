@@ -48,6 +48,16 @@ struct PerceptionStep
     AnnotationSource source = AnnotationSource::CONNECTIVITY;
 };
 
+/** @brief Differences between the perceived annotations of two topologies of the same identity */
+struct AnnotationDifferences
+{
+    std::size_t atoms    = 0;  /*!< Atoms with other flags */
+    std::size_t groups   = 0;  /*!< Groups (rings...) missing, or with other atoms or flags */
+    std::size_t residues = 0;  /*!< Residues with another class */
+
+    bool any() const { return atoms + groups + residues != 0; }
+};
+
 /** @brief Rows of indices stored contiguously (compressed sparse rows) */
 class IndexTable
 {
@@ -140,6 +150,13 @@ public:
 
     /** @brief Strict comparison of the input descriptions (see identityHash) */
     bool sameIdentity(const Topology& other) const;
+
+    /**
+     * @brief Compare the perceived annotations with those of a topology of the
+     * same identity (e.g. perceived on another conformation)
+     * @throw MoleExcept 5010801 when the identities differ
+     */
+    AnnotationDifferences annotationDifferences(const Topology& other) const;
 
 private:
     friend class TopologyBuilder;

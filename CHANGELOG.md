@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- IFP ensemble mode: `IChem [options] IFP -r receptor.mol2... -l ligand.mol2...
+  [-o directory]`. Each receptor file is one structure, each ligand record one
+  conformation. Structures of the same receptor and poses of the same ligand
+  are detected by their topology (same atoms, order, names, types, residues and
+  bonds): they are perceived once and only their coordinates change. Every
+  receptor conformation is paired with every ligand conformation (1v1, 1vall
+  or allvall, from the inputs), or the i-th with the i-th with `-multi paired`.
+  A warning is printed when a conformation would be perceived differently from
+  the first one of its topology (the first one is kept).
+- Two files per complex (receptor topology r, ligand topology l), with the
+  same IFP residue definition for every file of a run:
+  `IFP_R<r>_L<l>.txt` (conformations, IFP definition, unique interactions with
+  their atoms, and their distance / angle for each (i, j) conformation pair)
+  and `IFP_R<r>_L<l>.bits` (one `i j bitstring` line per pair).
+
+### Changed
+
+- `IChem IFP protein ligand` now runs the ensemble mode (as `-r protein -l
+  ligand`): nothing is printed, the two files above are written in the current
+  directory. Their interactions, IFP definition and bitstring are those printed
+  by 5.3.14. The `protein ligand ligand_ref` and 4-file Tanimoto forms are
+  unchanged.
+
 ### Internal
 
 - New `ICCore` module, first step of the IChem 6 molecular model: an
@@ -14,8 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as indexed arrays) shared by several conformations (coordinate sets), and a
   registry that merges identical topologies across input files (e.g. the
   structures of a protein ensemble, or the poses of a docked ligand).
-  Molecules are still read and perceived by ICMole and converted; no tool uses
-  the new model yet, and outputs are unchanged.
+  Molecules are still read and perceived by ICMole and converted.
+- The receptor KD-tree is built once per receptor conformation in the ensemble
+  mode (`Interactions::prepareReceptor`), instead of once per ligand.
 
 ## [IChem_5.3.14] - 2026-09-30
 

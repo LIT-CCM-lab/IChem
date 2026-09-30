@@ -2,6 +2,7 @@
 #include "headers/ICCalcs/interaction.h"
 #include "headers/ICMole/similarity.h"
 #include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICTools/ifp_ensemble.hpp"
 #include "ichemo.h"
 
 using namespace std;
@@ -75,59 +76,6 @@ void processReferenceMode(const std::string& ligandFile, const std::string& refL
     }
 }
 
-// 2 argument mode: protein + ligand file (single or multi-ligand)
-void processLigandMode(const std::string& ligandFile, Complex& complex, Interactions& interactions, const IFPOptions& options) {
-    
-    MoleReader reader;
-    reader.loadNewFile(ligandFile);
-    const std::size_t numLigands = reader.getNumMolecules();
-
-    if (numLigands == 1) {
-        reader.loadInComplex(complex, MoleType::LIGAND);
-
-        if (complex.getMole(MoleType::LIGAND) == nullptr) {
-            throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
-        }
-
-        // Already typed and perceived by loadInComplex: checking the MOL2 types
-        // again would reset the ring perception flags (ring, aromatic...)
-        Molecule& ligand = *complex.getMole(MoleType::LIGAND);
-
-        InterResults interRes;
-        computeIFPForLigand(interactions, ligand, options, interRes);
-
-        cout << interactions.toString(interRes) << '\n';
-        cout << interRes.IFPString << '\n'
-             << interRes.IFP.toString() << '\n';
-    }
-    else {
-        reader.loadNewFile(ligandFile);
-
-        std::vector<IFPEntry> entries;
-        entries.reserve(numLigands);
-
-        while (!reader.isEOF()) {
-            Molecule ligand;
-            reader.loadNextMolecule(ligand, MoleType::LIGAND);
-            ligand.checkMOL2();
-
-            InterResults res;
-            computeIFPForLigand(interactions, ligand, options, res);
-
-            entries.push_back(IFPEntry{
-                ligand.getName(),
-                res.IFP,
-                res.IFPString
-            });
-        }
-
-        for (const auto& entry : entries) {
-            cout << entry.name << '\t' << entry.fpString      << '\n'
-                    << entry.name << '\t' << entry.fp.toString() << '\n';
-        }
-    }
-}
-
 // 4 argument mode: (protein1, ligand1) vs (protein2, ligand2)
 void processFourArgMode(const std::string& protein1File, const std::string& ligand1File, const std::string& protein2File, const std::string& ligand2File, const IFPOptions& options) {
     
@@ -175,16 +123,31 @@ namespace IFPModule {
 void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_Values) {
     const std::size_t inputSize = Input_Values.size();
 
-    if (inputSize < 2 || inputSize > 4) {
-        throw MoleExcept(9020101, "IChem::IFP", "Number of parameters must be 2, 3 or 4");
+    // Ensemble mode: -r / -l lists, or the protein + ligand form
+    const bool ensemble = isEnsembleForm(Input_Values) || inputSize == 2;
+
+    if (!ensemble && (inputSize < 2 || inputSize > 4)) {
+        throw MoleExcept(9020101, "IChem::IFP", "Number of parameters must be 2, 3 or 4, or use the -r / -l lists");
     }
 
     IFPOptions options = parseIFPOptions(Opt_Values);
+
+    if (!ensemble && options.pairingGiven) {
+        throw MoleExcept(9020101, "IChem::IFP", "Option -multi is only used with the -r / -l lists or the protein + ligand form");
+    }
 
     try {
         Residu::loadRules();
         Molecule::loadRules();
         configureResidueRules(options);
+
+        if (ensemble) {
+            const EnsembleInputs inputs = isEnsembleForm(Input_Values)
+                ? parseEnsembleInputs(Input_Values)
+                : EnsembleInputs{{Input_Values[0]}, {Input_Values[1]}, "."};
+            runEnsembleIFP(inputs, options);
+            return;
+        }
 
         // 4 argument mode: protein1 ligand1 protein2 ligand2
         if (inputSize == 4) {
@@ -197,9 +160,10 @@ void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_V
             return;
         }
 
+        // 3 argument mode: protein ligand ligand_ref
         const std::string& proteinFile = Input_Values[0];
         const std::string& ligandFile = Input_Values[1];
-        const bool withReference = (inputSize == 3);
+        const std::string& refLigandFile = Input_Values[2];
 
         Complex complex;
         MoleReader proteinReader;
@@ -217,13 +181,7 @@ void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_V
     // Only the interaction types of the fingerprint profile
     interactions.detectIFPTypes(options.bitMask);
 
-        if (withReference) {
-            const std::string& refLigandFile = Input_Values[2];
-            processReferenceMode(ligandFile, refLigandFile, interactions, options);
-        }
-        else {
-            processLigandMode(ligandFile, complex, interactions, options);
-        }
+        processReferenceMode(ligandFile, refLigandFile, interactions, options);
     }
     catch (MoleExcept& e) {
         e.addTrace("IChem::IFP");

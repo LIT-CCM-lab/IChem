@@ -49,9 +49,21 @@ struct InteractionOverrides {
     bool has_at_Pic = false; double at_Pic = 0.0;
 };
 
+// Receptor x ligand conformation pairs of the ensemble mode (-multi)
+enum class Pairing {
+    CROSS,  // every receptor conformation with every ligand conformation
+    PAIRED  // i-th receptor conformation with i-th ligand conformation
+};
+
 // Options used by both CLI and API
 struct IFPOptions {
     std::string fingerprintName;
+
+    // Profile option given (--all, --basic...), without the dashes
+    std::string profileName;
+
+    Pairing pairing = Pairing::CROSS;
+    bool pairingGiven = false; // -multi given (refused by the Tanimoto modes)
 
     bool includeSolvent = true;
     bool includeCofactor = true;

@@ -52,3 +52,23 @@ add_test(
     NAME ICCore_unit
     COMMAND core_unit_tests
 )
+
+# ICTools/ifp_ensemble_test.cpp: IFP ensemble mode (-r / -l) on test/dataset files
+add_executable(ifp_ensemble_tests
+    ICTools/ifp_ensemble_test.cpp
+)
+
+target_link_libraries(ifp_ensemble_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(ifp_ensemble_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICTools_ifp_ensemble
+    COMMAND ifp_ensemble_tests
+)

@@ -81,7 +81,7 @@ AtomFlags flagsFromLegacy(const ICMole::PhysProp& props)
 
 
 
-Record recordFromLegacy(const ICMole::Molecule& molecule,
+Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
                         ConformationInfo info,
                         const LegacyPreparation& prepared)
 {
@@ -123,12 +123,18 @@ Record recordFromLegacy(const ICMole::Molecule& molecule,
         return r;
     };
 
-    for (auto itC = molecule.firstChain(); itC != molecule.lastChain(); ++itC) chainIndex(*itC);
-    for (auto itR = molecule.firstResidu(); itR != molecule.lastResidu(); ++itR) residueIndex(*itR);
+    std::size_t numAtoms = 0;
+    for (const ICMole::Molecule* molecule : molecules)
+    {
+        for (auto itC = molecule->firstChain(); itC != molecule->lastChain(); ++itC) chainIndex(*itC);
+        for (auto itR = molecule->firstResidu(); itR != molecule->lastResidu(); ++itR) residueIndex(*itR);
+        numAtoms += molecule->numAtom();
+    }
 
-    Conformation conformation(molecule.numAtom(), std::move(info));
-    atoms.reserve(molecule.numAtom());
-    for (auto itA = molecule.firstAtom(); itA != molecule.lastAtom(); ++itA)
+    Conformation conformation(numAtoms, std::move(info));
+    atoms.reserve(numAtoms);
+    for (const ICMole::Molecule* molecule : molecules)
+    for (auto itA = molecule->firstAtom(); itA != molecule->lastAtom(); ++itA)
     {
         const ICMole::Atom& atm = **itA;
 
@@ -147,7 +153,8 @@ Record recordFromLegacy(const ICMole::Molecule& molecule,
         atoms.emplace(&atm, a);
     }
 
-    for (auto itB = molecule.firstBond(); itB != molecule.lastBond(); ++itB)
+    for (const ICMole::Molecule* molecule : molecules)
+    for (auto itB = molecule->firstBond(); itB != molecule->lastBond(); ++itB)
     {
         const ICMole::Bond& bd = **itB;
         builder.addBond(atoms.at(&bd.getAtom1()), atoms.at(&bd.getAtom2()),
@@ -162,7 +169,8 @@ Record recordFromLegacy(const ICMole::Molecule& molecule,
     if (prepared.rings)
     {
         std::vector<AtomIndex> ringAtoms;
-        for (auto itC = molecule.firstCycle(); itC != molecule.lastCycle(); ++itC)
+        for (const ICMole::Molecule* molecule : molecules)
+        for (auto itC = molecule->firstCycle(); itC != molecule->lastCycle(); ++itC)
         {
             const ICMole::Cycle& cycle = **itC;
 
@@ -199,6 +207,36 @@ Record recordFromLegacy(const ICMole::Molecule& molecule,
     return record;
 }
 
+Record recordFromLegacy(const ICMole::Molecule& molecule,
+                        ConformationInfo info,
+                        const LegacyPreparation& prepared)
+{
+    const ICMole::Molecule* const molecules[] = {&molecule};
+    return recordFromLegacy(molecules, std::move(info), prepared);
+}
+
+void applyConformation(const Conformation& conformation,
+                       std::span<ICMole::Molecule* const> molecules)
+{
+    std::size_t numAtoms = 0;
+    for (const ICMole::Molecule* molecule : molecules) numAtoms += molecule->numAtom();
+    if (numAtoms != conformation.numAtoms())
+        throw MoleExcept(5040301, "ICCore::applyConformation",
+                         "Conformation of " + std::to_string(conformation.numAtoms())
+                         + " atoms for molecules of " + std::to_string(numAtoms));
+
+    AtomIndex a = 0;
+    for (ICMole::Molecule* molecule : molecules)
+    {
+        for (auto itA = molecule->firstAtom(); itA != molecule->lastAtom(); ++itA, ++a)
+        {
+            const Vec3 p = conformation.position(a);
+            (*itA)->fixpos.setCoords(p.x, p.y, p.z);
+        }
+        molecule->coordinatesChanged();
+    }
+}
+
 EntityRole roleFromMoleType(unsigned int moleType)
 {
     switch (moleType)
@@ -231,32 +269,39 @@ bool LegacyFileSource::next(Record& record)
 {
     const bool isMOL2 = reader_->get_format_file() == FileFormat::MOL2;
 
+    lastMolecule_.reset();
     while (!reader_->isEOF())
     {
-        ICMole::Molecule molecule(100, 100, moleType_);
+        auto molecule = std::make_unique<ICMole::Molecule>(100, 100, moleType_);
         if (isMOL2)
         {
-            reader_->loadNextMolecule(molecule, moleType_);
-            molecule.checkMOL2();
-            molecule.ringPerception();
+            reader_->loadNextMolecule(*molecule, moleType_);
+            molecule->checkMOL2();
+            molecule->ringPerception();
         }
         else
         {
-            reader_->loadPDB(molecule, moleType_);
+            reader_->loadPDB(*molecule, moleType_);
         }
 
-        if (molecule.numAtom() == 0) continue;  // as MoleReader::loadInComplex
+        if (molecule->numAtom() == 0) continue;  // as MoleReader::loadInComplex
 
         LegacyPreparation prepared;
         prepared.atomTypes    = isMOL2;
         prepared.residueTypes = isMOL2;
         prepared.rings        = isMOL2;
 
-        record = recordFromLegacy(molecule, {path_, numRecords_, molecule.getName()}, prepared);
+        record = recordFromLegacy(*molecule, {path_, numRecords_, molecule->getName()}, prepared);
+        lastMolecule_ = std::move(molecule);
         ++numRecords_;
         return true;
     }
     return false;
+}
+
+std::unique_ptr<ICMole::Molecule> LegacyFileSource::takeLastMolecule()
+{
+    return std::move(lastMolecule_);
 }
 
 }

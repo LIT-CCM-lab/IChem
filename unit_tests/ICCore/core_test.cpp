@@ -198,6 +198,74 @@ void testRegistry()
     CHECK(registry.numEntities() == 5);
 }
 
+/** @brief Several legacy molecules as one record, and moving legacy atoms to a conformation */
+void testLegacyEnsembleTools()
+{
+    const std::string ligand = PROTLIG + "1eou/ligand.mol2";
+    ICMole::Molecule first(100, 100, MoleType::LIGAND);
+    ICMole::Molecule second(100, 100, MoleType::LIGAND);
+    readLegacy(ligand, MoleType::LIGAND, first);
+    readLegacy(ligand, MoleType::LIGAND, second);
+
+    const Record single = recordFromLegacy(first, {});
+    const ICMole::Molecule* const both[] = {&first, &second};
+    const Record merged = recordFromLegacy(both, {});
+    const Topology& one = *single.topology;
+    const Topology& two = *merged.topology;
+    const AtomIndex n = static_cast<AtomIndex>(one.numAtoms());
+
+    CHECK(two.numAtoms() == 2 * one.numAtoms());
+    CHECK(two.numBonds() == 2 * one.numBonds());
+    CHECK(two.numResidues() == 2 * one.numResidues());
+    CHECK(two.numGroups() == 2 * one.numGroups());
+    for (AtomIndex a = 0; a < n; ++a)
+    {
+        const auto nbrs = one.neighbours(a);
+        const auto shifted = two.neighbours(a + n);
+        CHECK(nbrs.size() == shifted.size());
+        for (std::size_t k = 0; k < nbrs.size() && k < shifted.size(); ++k) CHECK(shifted[k] == nbrs[k] + n);
+        CHECK(two.atomResidue(a) != two.atomResidue(a + n));
+    }
+
+    // Perceived annotations of the same topology
+    CHECK(!one.annotationDifferences(*recordFromLegacy(second, {}).topology).any());
+    bool thrown = false;
+    try { one.annotationDifferences(two); }
+    catch (const ICMole::MoleExcept&) { thrown = true; }
+    CHECK(thrown);
+
+    // Move the first pose of redocked.mol2 to its second pose
+    LegacyFileSource poses(PROTLIG + "1eou/redocked.mol2", MoleType::LIGAND);
+    Record pose1;
+    Record pose2;
+    CHECK(poses.next(pose1));
+    const std::unique_ptr<ICMole::Molecule> molecule = poses.takeLastMolecule();
+    CHECK(molecule != nullptr && poses.takeLastMolecule() == nullptr);
+    CHECK(poses.next(pose2));
+    CHECK(pose1.topology->sameIdentity(*pose2.topology));
+
+    ICMole::Molecule* const moved[] = {molecule.get()};
+    ICMole::Cycle& ring = **molecule->firstCycle();
+    ring.getFixpos();  // cached centre of the first pose
+    applyConformation(pose2.conformation, moved);
+
+    AtomIndex a = 0;
+    for (auto itA = molecule->firstAtom(); itA != molecule->lastAtom(); ++itA, ++a)
+    {
+        const Vec3 p = pose2.conformation.position(a);
+        CHECK((*itA)->fixpos.x == p.x && (*itA)->fixpos.y == p.y && (*itA)->fixpos.z == p.z);
+    }
+    ICMole::Coords centre(0, 0, 0);
+    for (auto itA = ring.first(); itA != ring.end(); ++itA) centre += (*itA)->fixpos;
+    centre /= static_cast<double>(ring.getNumAtom());
+    CHECK(ring.getFixpos().calcDist(centre) < 1e-9);  // recomputed, not the cached one
+
+    thrown = false;
+    try { applyConformation(Conformation(2), moved); }
+    catch (const ICMole::MoleExcept&) { thrown = true; }
+    CHECK(thrown);
+}
+
 /** @brief Ethanol, with optional changes to test the strict identity */
 std::shared_ptr<const Topology> ethanol(const std::string& oxygenType = "O.3",
                                         BondOrder coBond = BondOrder::SINGLE,
@@ -370,6 +438,7 @@ int main()
         testLegacyImport(PROTLIG + "1eou/ligand.mol2", MoleType::LIGAND);
         testLegacyImport(PROTLIG + "4d3j/ligand.mol2", MoleType::LIGAND);
         testRegistry();
+        testLegacyEnsembleTools();
     }
     catch (ICMole::MoleExcept& e)
     {

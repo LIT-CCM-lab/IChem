@@ -2,6 +2,8 @@
 #define INTERACTION_H
 
 
+#include <memory>
+
 #include "headers/ICMole/molecule.h"
 #include "headers/ICMole/fingerprint.h"
 #include "headers/ICCalcs/neighborsearch.hpp"
@@ -100,6 +102,7 @@ namespace ICMole {
       Coords protCentroid;      // protein ring-system centroid
       Coords ligCentroid;       // ligand ring-system centroid
       AtomList mergedLigAtoms;  // ligand atoms of all merged rings
+      AtomList mergedProtAtoms; // protein atoms of all merged rings
 
       InterPoint(const InterPoint  &p):
         point(p.point),
@@ -113,7 +116,8 @@ namespace ICMole {
         stackMerged(p.stackMerged),
         protCentroid(p.protCentroid),
         ligCentroid(p.ligCentroid),
-        mergedLigAtoms(p.mergedLigAtoms) {}
+        mergedLigAtoms(p.mergedLigAtoms),
+        mergedProtAtoms(p.mergedProtAtoms) {}
 
       // Protein / ligand side interaction points
       const Coords& protPoint() const;
@@ -182,6 +186,20 @@ namespace ICMole {
      */
     void mergeStackings(Molecule& ligand, InterResults& interResult) const;
 
+    /**
+     * @brief Receptor atoms searched around the ligand atoms (protein heavy
+     * atoms, then aromatic ring centres) and their KD-tree
+     */
+    struct ReceptorSearch {
+        NeighborSearch     search;
+        std::vector<Atom*> atoms;
+    };
+
+    /** @brief Set by prepareReceptor(), shared by copies of this object */
+    std::shared_ptr<const ReceptorSearch> preparedReceptor;
+
+    std::shared_ptr<ReceptorSearch> buildReceptorSearch() const;
+
 
   public:
       /**
@@ -189,6 +207,16 @@ namespace ICMole {
       * @param complex with a least one molecule set a protein
       */
       Interactions(ICMole::Complex &complex);
+
+      /**
+      * @brief Build the receptor KD-tree once for all following
+      * detectInteractions() calls, instead of once per call. Must be called
+      * again after moving receptor atoms.
+      */
+      void prepareReceptor();
+
+      /** @brief Back to one receptor KD-tree per detectInteractions() call */
+      void releaseReceptor() { preparedReceptor.reset(); }
 
 
       /**
@@ -232,7 +260,7 @@ namespace ICMole {
       * @param neighborSearch KD-tree object used for spatial neighborhood queries
       * @param proteinAtoms List of protein atoms used in neighbor search results
       */
-      void processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const;        
+      void processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const;        
       
       /**
       * @brief Detects hydrophobic interactions between aromatic rings of ligand and protein
@@ -267,7 +295,7 @@ namespace ICMole {
       * @param NInter Incremental interaction index counter
       * @param min_allowed_dist Minimum allowed distance between ring centers
       */
-      void processAromaticInteractions(Molecule& ligand, NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const;
+      void processAromaticInteractions(Molecule& ligand, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const;
 
      
       /**
@@ -697,6 +725,34 @@ namespace ICMole {
       inline const ICMole::Coords& getCenter(const InterResults& interresult, unsigned const int& n) const {return interresult.listInters.at(n).center;}
 
   };
+
+
+  /////////////////////////////////// IFP LAYOUT ///////////////////////////////
+  // Shared by Interactions::genIFP and the IFP ensemble mode
+
+  /**
+   * @brief Bit (0..10) of an interaction type within the bits of a residue
+   * @return -1 when the type is not encoded
+   */
+  int ifpInteractionBit(unsigned int interaction);
+
+  /** @brief Bits per residue of an IFP profile mask: 7 with the --old layout flag, 11 otherwise */
+  short ifpBitsPerResidue(unsigned int activeBits);
+
+  /** @brief True when an interaction bit (ifpInteractionBit) is encoded by the profile mask */
+  bool ifpBitActive(unsigned int activeBits, int bit);
+
+  /** @brief Receptor residues of the IFP of a complex, in fingerprint order */
+  std::vector<Residu*> ifpResidues(const Complex& complex);
+
+  /** @brief Residue an interaction is credited to (owner of the ring for stackings) */
+  Residu* ifpResidueOf(const InterPoint& interaction);
+
+  /** @brief Label of a residue in the IFP definition: "|" + chain + padding + residue code */
+  std::string ifpResidueLabel(const Residu& residue, short bitsPerResidue);
+
+  /** @brief Name of an interaction type as listed by the IFP tool (e.g. "HBond_PROT") */
+  std::string interactionName(unsigned int interaction);
 }
 
 #endif // INTERACTION_H

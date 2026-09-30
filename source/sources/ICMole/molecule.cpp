@@ -263,6 +263,14 @@ bary_check=false;
 }
 
 
+void Molecule::coordinatesChanged()
+{
+    bary_check=false;
+    for (ItCycle itC = Cycles.begin(); itC != Cycles.end(); ++itC)
+        (*itC)->center_ok=false;
+}
+
+
 
 
 

@@ -124,6 +124,12 @@ public:
                         const Coords& transMobil,
                         const Coords& transRigid);
 
+    /**
+     * @brief To call after moving atoms (Atom::fixpos): the cached molecule
+     * and ring centres are recomputed on their next use
+     */
+    void coordinatesChanged();
+
 
 
     ////////////////////////////////////////////////////////////////////////////////

@@ -112,6 +112,7 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICTools/IFP.cpp
     source/sources/ICTools/ifp_module.cpp
     source/sources/ICTools/ifp_engine.cpp
+    source/sources/ICTools/ifp_ensemble.cpp
     source/sources/ICTools/ifp_api.cpp
     source/sources/ICTools/BSAcalc.cpp
     source/sources/ICTools/grimcalc.cpp

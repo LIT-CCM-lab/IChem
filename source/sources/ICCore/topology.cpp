@@ -239,6 +239,34 @@ bool Topology::sameIdentity(const Topology& other) const
         && std::ranges::equal(canonicalBonds(), other.canonicalBonds(), sameBond);
 }
 
+AnnotationDifferences Topology::annotationDifferences(const Topology& other) const
+{
+    if (!sameIdentity(other))
+        throw MoleExcept(5010801, "ICCore::Topology::annotationDifferences",
+                         "Annotations of topologies of different identities");
+
+    AnnotationDifferences diff;
+    for (std::size_t a = 0; a < numAtoms(); ++a)
+        if (atomFlags_[a] != other.atomFlags_[a]) ++diff.atoms;
+
+    for (std::size_t r = 0; r < numResidues(); ++r)
+        if (residues_[r].residueClass != other.residues_[r].residueClass) ++diff.residues;
+
+    const std::size_t common = std::min(numGroups(), other.numGroups());
+    diff.groups = std::max(numGroups(), other.numGroups()) - common;
+    for (std::size_t g = 0; g < common; ++g)
+    {
+        const AtomGroup& l = groups_[g];
+        const AtomGroup& r = other.groups_[g];
+        const auto la = groupAtoms(toIndex(g));
+        const auto ra = other.groupAtoms(toIndex(g));
+        if (l.kind != r.kind || l.label != r.label || l.flags != r.flags
+                || !std::equal(la.begin(), la.end(), ra.begin(), ra.end()))
+            ++diff.groups;
+    }
+    return diff;
+}
+
 void Topology::setResidueClass(ResidueIndex r, ResidueClass residueClass, AnnotationSource source)
 {
     if (r >= numResidues())
