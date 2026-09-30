@@ -215,9 +215,19 @@ void Interactions::detectInteractions(Molecule& ligand, InterResults& interResul
 
     // Sort by ligand_idx so that contacts of the same ligand atom
     // are consecutive so we can clear hydlist at each change
-    std::sort(pairs.begin(), pairs.end(), [](const NeighborSearch::Contact& a, const NeighborSearch::Contact& b) {
-        return a.ligand_idx < b.ligand_idx;
-    });
+    // Canonical order: (ligand atom, receptor point), a total order independent
+    // of the KD-tree traversal. Otherwise the receptor points of a ligand atom
+    // stay in traversal order, which the ints triplets and grim depend on.
+    if (canonicalOrder) {
+        std::sort(pairs.begin(), pairs.end(), [](const NeighborSearch::Contact& a, const NeighborSearch::Contact& b) {
+            return a.ligand_idx != b.ligand_idx ? a.ligand_idx < b.ligand_idx : a.protein_idx < b.protein_idx;
+        });
+    }
+    else {
+        std::sort(pairs.begin(), pairs.end(), [](const NeighborSearch::Contact& a, const NeighborSearch::Contact& b) {
+            return a.ligand_idx < b.ligand_idx;
+        });
+    }
 
     // Helper to clear hydrophobic list, in residue load order (hydlist is keyed
     // and thus iterated by residue address)
@@ -292,9 +302,16 @@ void Interactions::detectInteractions(Molecule& ligand, InterResults& interResul
 
     // Aromatic ring atom pairs, with the rings of every receptor molecule (in
     // load order; only the last one was used)
+    // Canonical order: ligand rings, then every receptor ring in load order;
+    // otherwise receptor molecules, then ligand rings, then their rings
     if (wInterType[InterType::HYDROPHOBIC]) {
-        for (auto m = complex.firstMole(MoleType::PROTEIN); m != complex.lastMole(MoleType::PROTEIN); ++m) {
-            checkAromaticHydrophobicInteractions(ligand, **m, interResult, NInter, params.dist_Hyd, params.Dist_Hyd);
+        const std::vector<Molecule*> receptors(complex.firstMole(MoleType::PROTEIN), complex.lastMole(MoleType::PROTEIN));
+        if (canonicalOrder) {
+            checkAromaticHydrophobicInteractions(ligand, receptors, interResult, NInter, params.dist_Hyd, params.Dist_Hyd);
+        }
+        else {
+            for (Molecule* receptor : receptors)
+                checkAromaticHydrophobicInteractions(ligand, {receptor}, interResult, NInter, params.dist_Hyd, params.Dist_Hyd);
         }
     }
 
@@ -541,7 +558,7 @@ void Interactions::checkPiCationInteraction(Atom& atomL, Atom& atomP, double dis
     addInteraction(interResult, cycleP->getCenter(), atomL, dist, NInter, &angle, InterType::PICATION);
 }
 
-void Interactions::checkAromaticHydrophobicInteractions(Molecule& ligand, Molecule& protein, InterResults& interResult, int& NInter, double dist_H, double Dist_H) const {
+void Interactions::checkAromaticHydrophobicInteractions(Molecule& ligand, const std::vector<Molecule*>& receptors, InterResults& interResult, int& NInter, double dist_H, double Dist_H) const {
 
     // Largest distance between the centre of a ring and its atoms
     auto ringRadius = [](Cycle& cycle) {
@@ -557,7 +574,9 @@ void Interactions::checkAromaticHydrophobicInteractions(Molecule& ligand, Molecu
             continue;
         const double ligRadius = ringRadius(ligCycle);
 
-        for (ItCCycle proteinCycle = protein.firstCycle(); proteinCycle != protein.lastCycle(); ++proteinCycle) {
+        // Receptor rings in load order: molecules, then rings of each molecule
+        for (Molecule* protein : receptors)
+        for (ItCCycle proteinCycle = protein->firstCycle(); proteinCycle != protein->lastCycle(); ++proteinCycle) {
             Cycle& protCycle = **proteinCycle;
             if (!protCycle.isAromatic())
                 continue;
@@ -603,6 +622,12 @@ void Interactions::processAromaticInteractions(Molecule& ligand, const NeighborS
         std::array<double,3> q{{ligCtr.fixpos.x, ligCtr.fixpos.y, ligCtr.fixpos.z}};
         double searchRadius = std::max(1.5 * max_allowed_dist, 10.0);
         std::vector<Contact> hits = neighborSearch.query({q}, searchRadius);
+        // Canonical order: receptor point order, not KD-tree traversal order
+        if (canonicalOrder) {
+            std::sort(hits.begin(), hits.end(), [](const Contact& a, const Contact& b) {
+                return a.protein_idx < b.protein_idx;
+            });
+        }
 
         // We collect unique protein rings
         std::vector<Cycle*> protCycles; 

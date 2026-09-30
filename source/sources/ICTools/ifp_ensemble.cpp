@@ -144,6 +144,7 @@ void loadReceptors(const EnsembleInputs& inputs,
         receptor.interactions = std::make_unique<Interactions>(*complex);
         applyOverrides(*receptor.interactions, options.overrides);
         receptor.interactions->detectIFPTypes(options.bitMask);
+        receptor.interactions->setCanonicalOrder(true);
         receptor.interactions->setStackMerge(options.stackMerge);
         receptor.complex      = std::move(complex);
         receptors.push_back(std::move(receptor));

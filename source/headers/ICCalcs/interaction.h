@@ -195,6 +195,13 @@ namespace ICMole {
         std::vector<Atom*> atoms;
     };
 
+    /**
+     * @brief Canonical interaction order: detection pairs sorted by (ligand
+     * atom, receptor point) instead of KD-tree traversal order (see
+     * setCanonicalOrder)
+     */
+    bool canonicalOrder = false;
+
     /** @brief Set by prepareReceptor(), shared by copies of this object */
     std::shared_ptr<const ReceptorSearch> preparedReceptor;
 
@@ -217,6 +224,15 @@ namespace ICMole {
 
       /** @brief Back to one receptor KD-tree per detectInteractions() call */
       void releaseReceptor() { preparedReceptor.reset(); }
+
+      /**
+      * @brief Report the interactions in a canonical order, independent of the
+      * spatial search structure: (ligand atom, receptor point) pairs, receptor
+      * points around ligand rings, ligand rings then receptor rings. Same
+      * interactions and fingerprints as the default order; the ints triplet
+      * fingerprints and grim depend on the order and keep the default one.
+      */
+      void setCanonicalOrder(bool canonical) { canonicalOrder = canonical; }
 
 
       /**
@@ -270,13 +286,13 @@ namespace ICMole {
       * Each valid atom pair between two aromatic rings is recorded as a hydrophobic interaction
       *
       * @param ligand Ligand molecule containing potential aromatic rings
-      * @param protein Protein molecule containing potential aromatic rings
+      * @param receptors Receptor molecules containing potential aromatic rings, in load order
       * @param interResult Container where detected interactions are stored
       * @param NInter Incremental interaction index counter
       * @param dist_H Minimum allowed hydrophobic distance
       * @param Dist_H Maximum allowed hydrophobic distance
       */
-      void checkAromaticHydrophobicInteractions(Molecule& ligand, Molecule& protein, InterResults& interResult, int& NInter, double dist_H, double Dist_H) const;
+      void checkAromaticHydrophobicInteractions(Molecule& ligand, const std::vector<Molecule*>& receptors, InterResults& interResult, int& NInter, double dist_H, double Dist_H) const;
     
       /**
       * @brief Detects aromatic-aromatic and pi-cation interactions between ligand and protein rings ( I already have the function, this part must be deleted)

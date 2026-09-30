@@ -29,8 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `IChem IFP protein ligand` now runs the ensemble mode (as `-r protein -l
   ligand`): nothing is printed, the two files above are written in the current
   directory. Their interactions, IFP definition and bitstring are those printed
-  by 5.3.14. The `protein ligand ligand_ref` and 4-file Tanimoto forms are
-  unchanged.
+  by 5.3.14, the interactions being listed in a canonical order: (ligand atom,
+  receptor atom) pairs instead of the order of the spatial search structure
+  (same interactions and fingerprints; the order changes in 154 of the 374
+  test pairs). The `protein ligand ligand_ref` and 4-file Tanimoto forms are
+  unchanged, and so are ints and grim, whose triplet fingerprints and
+  alignments depend on the default order.
 
 ### Internal
 
