@@ -51,8 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   provenance, stacking merge and hydrophobic clustering as filters). It
   reproduces the legacy detection exactly (same interactions, order, atoms,
   distances and angles on the 374 test pairs and the docking poses, for seven
-  profile / merge / threshold variants: `parity_unit_tests --full`). Not used
-  by the tools yet.
+  profile / merge / threshold variants: `parity_unit_tests --full`). The IFP
+  ensemble mode (and so `IChem IFP protein ligand`) uses it, with output files
+  identical to the legacy detection; the other tools still use the legacy
+  detection.
 
 ## [IChem_5.3.14] - 2026-09-30
 

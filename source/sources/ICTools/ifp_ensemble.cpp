@@ -14,6 +14,8 @@
 #include <unordered_map>
 
 #include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICCore/sites.h"
+#include "headers/ICInteract/detector.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/cycle.h"
 #include "headers/ICMole/residu.h"
@@ -27,37 +29,23 @@ namespace IFPInternal {
 
 namespace {
 
-// Topology index of each legacy atom of an entity (lookup only, never
-// iterated: the order always comes from the topology)
-using AtomIndexMap = std::unordered_map<const Atom*, ICCore::AtomIndex>;
+constexpr std::size_t NO_POSITION = std::numeric_limits<std::size_t>::max();
 
-AtomIndexMap indexAtoms(const std::vector<Molecule*>& molecules) {
-    AtomIndexMap index;
-    ICCore::AtomIndex a = 0;
-    for (const Molecule* mol : molecules)
-        for (auto itA = mol->firstAtom(); itA != mol->lastAtom(); ++itA)
-            index.emplace(*itA, a++);
-    return index;
-}
-
-// Receptor entity: legacy complex of its first structure (perceived once),
-// moved to each of its conformations
+// Receptor entity: its interaction sites, and the legacy complex of its first
+// structure for the IFP residue layout (residue rules, fingerprint order)
 struct ReceptorEntity {
-    std::size_t                   entity = 0;  // index in the registry
-    std::unique_ptr<Complex>      complex;
-    std::vector<Molecule*>        molecules;   // complex molecules, load order
-    std::unique_ptr<Interactions> interactions;
-    AtomIndexMap                  atomIndex;
-    // Position of each IFP residue in the common layout
-    std::unordered_map<const Residu*, std::size_t> layoutPosition;
+    std::size_t                        entity = 0;  // index in the registry
+    std::unique_ptr<Complex>           complex;
+    std::unique_ptr<ICCore::SiteIndex> sites;
+    // Topology residue of each legacy residue of the complex
+    std::unordered_map<const Residu*, ICCore::ResidueIndex> residueIndex;
+    // Position in the common layout of each topology residue (NO_POSITION if none)
+    std::vector<std::size_t>           layoutPosition;
 };
 
-// Ligand entity: legacy molecule of its first record, moved to each conformation
 struct LigandEntity {
-    std::size_t               entity = 0;
-    std::unique_ptr<Molecule> molecule;
-    std::vector<Molecule*>    molecules;       // {molecule}
-    AtomIndexMap              atomIndex;
+    std::size_t                        entity = 0;
+    std::unique_ptr<ICCore::SiteIndex> sites;
 };
 
 // IFP residues of all receptors: same bit layout for every file of a run
@@ -99,7 +87,6 @@ void warnIfPerceptionDiffers(const ICCore::Topology& reference,
 }
 
 void loadReceptors(const EnsembleInputs& inputs,
-                   const IFPOptions& options,
                    ICCore::EntityRegistry& registry,
                    std::vector<ReceptorEntity>& receptors,
                    std::vector<ICCore::ConformationRef>& refs) {
@@ -138,15 +125,21 @@ void loadReceptors(const EnsembleInputs& inputs,
         }
 
         ReceptorEntity receptor;
-        receptor.entity       = ref.entity;
-        receptor.molecules    = molecules;
-        receptor.atomIndex    = indexAtoms(molecules);
-        receptor.interactions = std::make_unique<Interactions>(*complex);
-        applyOverrides(*receptor.interactions, options.overrides);
-        receptor.interactions->detectIFPTypes(options.bitMask);
-        receptor.interactions->setCanonicalOrder(true);
-        receptor.interactions->setStackMerge(options.stackMerge);
-        receptor.complex      = std::move(complex);
+        receptor.entity = ref.entity;
+        receptor.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
+
+        // recordFromLegacy creates the residues of the molecules first, in order
+        ICCore::ResidueIndex r = 0;
+        for (const Molecule* mol : molecules)
+            for (auto itR = mol->firstResidu(); itR != mol->lastResidu(); ++itR, ++r) {
+                const ICCore::Residue& residue = topology->residue(r);
+                if (residue.name != (*itR)->getName() || residue.number != (*itR)->getFNum()) {
+                    throw MoleExcept(9020109, "IChem::IFP", "Residue order mismatch in " + file);
+                }
+                receptor.residueIndex.emplace(*itR, r);
+            }
+        receptor.layoutPosition.assign(topology->numResidues(), NO_POSITION);
+        receptor.complex = std::move(complex);
         receptors.push_back(std::move(receptor));
     }
 }
@@ -175,10 +168,8 @@ void loadLigands(const EnsembleInputs& inputs,
             }
 
             LigandEntity ligand;
-            ligand.entity    = ref.entity;
-            ligand.molecule  = source.takeLastMolecule();
-            ligand.molecules = {ligand.molecule.get()};
-            ligand.atomIndex = indexAtoms(ligand.molecules);
+            ligand.entity = ref.entity;
+            ligand.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
             ligands.push_back(std::move(ligand));
         }
     }
@@ -207,7 +198,7 @@ Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask)
 
             const auto [it, inserted] = positions.emplace(key, positions.size());
             if (inserted) layout.definition += ifpResidueLabel(*res, layout.bitsPerResidue);
-            receptor.layoutPosition.emplace(res, it->second);
+            receptor.layoutPosition[receptor.residueIndex.at(res)] = it->second;
         }
     }
 
@@ -215,32 +206,14 @@ Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask)
     return layout;
 }
 
-// Atoms of one side of an interaction: the atom itself, the ring of a ring
-// centre, or all the rings of a merged stacking
-std::vector<const Atom*> sideAtoms(Atom* ref, const AtomList& merged, bool stackMerged) {
-    if (stackMerged) return {merged.begin(), merged.end()};
-
-    const Cycle* cycle = ref->getParent().getCycleFromCenter(ref);
-    if (cycle == nullptr) return {ref};
-    return {cycle->first(), cycle->end()};
-}
-
-std::vector<ICCore::AtomIndex> keyAtoms(const std::vector<const Atom*>& atoms, const AtomIndexMap& index) {
-    std::vector<ICCore::AtomIndex> key;
-    key.reserve(atoms.size());
-    for (const Atom* atm : atoms) key.push_back(index.at(atm));
-    std::sort(key.begin(), key.end());
-    return key;
-}
-
 // Residue as in the legacy listing, without its padding: "MET 258-A"
-std::string residueName(const Residu* res) {
-    if (res == nullptr) return "-";
-    return res->getName() + ' ' + std::to_string(res->getFNum()) + '-' + res->getChainName();
+std::string residueName(const ICCore::Topology& topology, ICCore::ResidueIndex residue) {
+    const ICCore::Residue& res = topology.residue(residue);
+    return res.name + ' ' + std::to_string(res.number) + '-' + topology.chainName(res.chain);
 }
 
 // "names <TAB> serials <TAB> residue", ring atoms separated by commas
-std::string describeSide(const std::vector<const Atom*>& atoms) {
+std::string describeSide(const ICCore::Topology& topology, const std::vector<ICCore::AtomIndex>& atoms) {
     std::string names;
     std::string serials;
     for (std::size_t k = 0; k < atoms.size(); ++k) {
@@ -248,10 +221,65 @@ std::string describeSide(const std::vector<const Atom*>& atoms) {
             names   += ',';
             serials += ',';
         }
-        names   += atoms[k]->getName();
-        serials += std::to_string(atoms[k]->getFNum());
+        names   += topology.atomName(atoms[k]);
+        serials += std::to_string(topology.atomSerial(atoms[k]));
     }
-    return names + '\t' + serials + '\t' + residueName(atoms.front()->getResidu());
+    return names + '\t' + serials + '\t' + residueName(topology, topology.atomResidue(atoms.front()));
+}
+
+// Topology residue an interaction is credited to (the ring's for a ring)
+ICCore::ResidueIndex anchorResidue(const ICInteract::SiteRef& anchor, const ICCore::SiteIndex& sites) {
+    const ICCore::Topology& topology = sites.topology();
+    if (anchor.kind == ICInteract::SiteKind::RING)
+        return topology.atomResidue(topology.groupAtoms(sites.aromaticRings()[anchor.index])[0]);
+    return topology.atomResidue(anchor.index);
+}
+
+// Native detection settings of the IFP options (angles given in degrees)
+ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
+    ICInteract::DetectionSettings settings;
+    ICInteract::DetectionParameters& p = settings.params;
+    const InteractionOverrides& o = options.overrides;
+
+    if (o.has_D_Hb)  p.Dist_H        = o.D_Hb;
+    if (o.has_D_Hyd) p.Dist_Hyd      = o.D_Hyd;
+    if (o.has_D_Io)  p.Dist_Ionic    = o.D_Io;
+    if (o.has_D_Me)  p.Dist_Metal    = o.D_Me;
+    if (o.has_D_Ar)  p.Dist_Arom     = o.D_Ar;
+    if (o.has_D_WHb) p.Dist_WHBond   = o.D_WHb;
+    if (o.has_D_Pic) p.Dist_PiCation = o.D_Pic;
+
+    if (o.has_d_Hb)  p.dist_H        = o.d_Hb;
+    if (o.has_d_Hyd) p.dist_Hyd      = o.d_Hyd;
+    if (o.has_d_Io)  p.dist_Ionic    = o.d_Io;
+    if (o.has_d_Me)  p.dist_Metal    = o.d_Me;
+    if (o.has_d_Ar)  p.dist_Arom     = o.d_Ar;
+    if (o.has_d_WHb) p.dist_WHBond   = o.d_WHb;
+    if (o.has_d_Pic) p.dist_PiCation = o.d_Pic;
+
+    constexpr double DEG = M_PI / 180.0;
+    if (o.has_a_H)     p.Angl_H        = o.a_H * DEG;
+    if (o.has_at_H)    p.AngT_H        = o.at_H * DEG;
+    if (o.has_a_ArFF)  p.Angl_AromFF   = o.a_ArFF * DEG;
+    if (o.has_at_ArFF) p.AngT_AromFF   = o.at_ArFF * DEG;
+    if (o.has_a_ArEF)  p.Angl_AromEF   = o.a_ArEF * DEG;
+    if (o.has_at_ArEF) p.AngT_AromEF   = o.at_ArEF * DEG;
+    if (o.has_a_Pic)   p.Angl_PiCation = o.a_Pic * DEG;
+    if (o.has_at_Pic)  p.AngT_PiCation = o.at_Pic * DEG;
+
+    // Only the kinds of the fingerprint profile
+    settings.kinds = 0;
+    for (std::size_t kind = 0; kind < ICInteract::NUM_KINDS; ++kind)
+        if (ifpBitActive(options.bitMask, static_cast<int>(kind))) settings.kinds |= 1u << kind;
+
+    settings.densityFilter      = !options.oldHydrophobic;
+    settings.clusterHydrophobic = true;
+    switch (options.stackMerge) {
+        case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
+        case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
+        case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
+    }
+    return settings;
 }
 
 std::string fixed(double value, int decimals) {
@@ -260,43 +288,45 @@ std::string fixed(double value, int decimals) {
     return oss.str();
 }
 
-void computePair(ReceptorEntity& receptor, std::size_t i,
-                 LigandEntity& ligand, std::size_t j,
-                 const Layout& layout, const IFPOptions& options,
+void computePair(const ReceptorEntity& receptor, const ICInteract::ReceptorFrame& receptorFrame, std::size_t i,
+                 const LigandEntity& ligand, const ICCore::Conformation& ligandConformation, std::size_t j,
+                 const Layout& layout, const IFPOptions& options, const ICInteract::DetectionSettings& settings,
                  ComplexOutput& output) {
 
-    InterResults result;
-    receptor.interactions->detectInteractions(*ligand.molecule, result, true, options.oldHydrophobic);
+    const ICInteract::LigandFrame ligandFrame(*ligand.sites, ligandConformation);
+    const ICInteract::InteractionTable table = ICInteract::detect(receptorFrame, ligandFrame, settings);
+    const ICCore::Topology& recTop = receptor.sites->topology();
+    const ICCore::Topology& ligTop = ligand.sites->topology();
 
     const std::string pair = std::to_string(i + 1) + '\t' + std::to_string(j + 1);
     Fingerprint ifp(static_cast<unsigned int>(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue)));
 
-    for (const InterPoint& ip : result.listInters) {
-        if (ip.merged_to != -1) continue;
+    for (std::size_t row = 0; row < table.size(); ++row) {
+        const ICInteract::Interaction it = table.get(row);
 
-        const auto position = receptor.layoutPosition.find(ifpResidueOf(ip));
-        const int bit = ifpInteractionBit(ip.interaction);
-        if (position != receptor.layoutPosition.end() && ifpBitActive(options.bitMask, bit)) {
-            ifp.bitOn(static_cast<unsigned int>(position->second * static_cast<std::size_t>(layout.bitsPerResidue)
+        const std::size_t position = receptor.layoutPosition[anchorResidue(it.receptorAnchor, *receptor.sites)];
+        const int bit = ICInteract::ifpBit(it.kind);
+        if (position != NO_POSITION && ifpBitActive(options.bitMask, bit)) {
+            ifp.bitOn(static_cast<unsigned int>(position * static_cast<std::size_t>(layout.bitsPerResidue)
                                                 + static_cast<std::size_t>(bit)));
         }
 
-        const std::vector<const Atom*> receptorAtoms = sideAtoms(ip.Prot_Ref, ip.mergedProtAtoms, ip.stackMerged);
-        const std::vector<const Atom*> ligandAtoms   = sideAtoms(ip.Lig_Ref,  ip.mergedLigAtoms,  ip.stackMerged);
+        const std::vector<ICCore::AtomIndex> receptorAtoms = ICInteract::siteAtoms(table, it.receptor, *receptor.sites);
+        const std::vector<ICCore::AtomIndex> ligandAtoms   = ICInteract::siteAtoms(table, it.ligand, *ligand.sites);
 
-        InteractionKey key{ip.interaction,
-                           keyAtoms(receptorAtoms, receptor.atomIndex),
-                           keyAtoms(ligandAtoms, ligand.atomIndex)};
-        const auto [it, inserted] = output.ids.emplace(std::move(key), output.ids.size() + 1);
-        const std::string id = std::to_string(it->second);
+        InteractionKey key{static_cast<unsigned int>(it.kind), receptorAtoms, ligandAtoms};
+        std::sort(key.receptor.begin(), key.receptor.end());
+        std::sort(key.ligand.begin(), key.ligand.end());
+        const auto [found, inserted] = output.ids.emplace(std::move(key), output.ids.size() + 1);
+        const std::string id = std::to_string(found->second);
         if (inserted) {
-            output.interactions.push_back(id + '\t' + interactionName(ip.interaction) + '\t'
-                                          + describeSide(receptorAtoms) + '\t'
-                                          + describeSide(ligandAtoms));
+            output.interactions.push_back(id + '\t' + std::string(ICInteract::kindName(it.kind)) + '\t'
+                                          + describeSide(recTop, receptorAtoms) + '\t'
+                                          + describeSide(ligTop, ligandAtoms));
         }
 
-        const std::string angle = (ip.angle != -100000) ? fixed(ip.angle * 180 / M_PI, 2) : std::string("/");
-        output.values.push_back(id + '\t' + pair + '\t' + fixed(ip.dist, 3) + '\t' + angle);
+        const std::string angle = it.hasAngle() ? fixed(it.angle * 180 / M_PI, 2) : std::string("/");
+        output.values.push_back(id + '\t' + pair + '\t' + fixed(it.distance, 3) + '\t' + angle);
     }
 
     output.bits.push_back(pair + '\t' + ifp.toString());
@@ -421,7 +451,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     std::vector<ICCore::ConformationRef> receptorRefs;
     std::vector<ICCore::ConformationRef> ligandRefs;
 
-    loadReceptors(inputs, options, registry, receptors, receptorRefs);
+    loadReceptors(inputs, registry, receptors, receptorRefs);
     loadLigands(inputs, registry, ligands, ligandRefs);
 
     if (options.pairing == Pairing::PAIRED && receptorRefs.size() != ligandRefs.size()) {
@@ -441,18 +471,20 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     // Complexes (receptor slot, ligand slot), written in this order
     std::map<std::pair<std::size_t, std::size_t>, ComplexOutput> outputs;
 
-    // Current conformation of each receptor (its KD-tree is built once per conformation)
-    std::vector<std::size_t> receptorConformation(receptors.size(), std::numeric_limits<std::size_t>::max());
+    const ICInteract::DetectionSettings settings = detectionSettings(options);
+
+    // Receptor conformation being processed (its KD-tree is built once per conformation)
+    std::size_t currentR = NO_POSITION, currentI = NO_POSITION;
+    std::unique_ptr<ICInteract::ReceptorFrame> receptorFrame;
     auto moveReceptor = [&](std::size_t r, std::size_t i) {
-        if (receptorConformation[r] == i) return;
-        ReceptorEntity& receptor = receptors[r];
-        ICCore::applyConformation(registry.entity(receptor.entity).conformation(i), receptor.molecules);
-        receptor.interactions->prepareReceptor();
-        receptorConformation[r] = i;
+        if (r == currentR && i == currentI) return;
+        receptorFrame = std::make_unique<ICInteract::ReceptorFrame>(
+            *receptors[r].sites, registry.entity(receptors[r].entity).conformation(i));
+        currentR = r;
+        currentI = i;
     };
-    auto moveLigand = [&](std::size_t l, std::size_t j) {
-        LigandEntity& ligand = ligands[l];
-        ICCore::applyConformation(registry.entity(ligand.entity).conformation(j), ligand.molecules);
+    auto ligandConformation = [&](std::size_t l, std::size_t j) -> const ICCore::Conformation& {
+        return registry.entity(ligands[l].entity).conformation(j);
     };
 
     if (options.pairing == Pairing::CROSS) {
@@ -463,8 +495,8 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
                 for (std::size_t l = 0; l < ligands.size(); ++l) {
                     const std::size_t numJ = registry.entity(ligands[l].entity).numConformations();
                     for (std::size_t j = 0; j < numJ; ++j) {
-                        moveLigand(l, j);
-                        computePair(receptors[r], i, ligands[l], j, layout, options, outputs[{r, l}]);
+                        computePair(receptors[r], *receptorFrame, i, ligands[l], ligandConformation(l, j), j,
+                                    layout, options, settings, outputs[{r, l}]);
                     }
                 }
             }
@@ -477,8 +509,8 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
             const std::size_t i = receptorRefs[k].conformation;
             const std::size_t j = ligandRefs[k].conformation;
             moveReceptor(r, i);
-            moveLigand(l, j);
-            computePair(receptors[r], i, ligands[l], j, layout, options, outputs[{r, l}]);
+            computePair(receptors[r], *receptorFrame, i, ligands[l], ligandConformation(l, j), j,
+                        layout, options, settings, outputs[{r, l}]);
         }
     }
 
