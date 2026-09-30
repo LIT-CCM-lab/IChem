@@ -140,6 +140,8 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/topology.cpp
     source/sources/ICCore/entity.cpp
     source/sources/ICCore/legacy_bridge.cpp
+    source/sources/ICCore/sites.cpp
+    source/sources/ICCore/site_geometry.cpp
 
     # SVM code
     source/sources/ICSVM/svm_main.cpp

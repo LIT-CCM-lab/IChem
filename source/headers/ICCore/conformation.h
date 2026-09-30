@@ -5,8 +5,8 @@
 #include <span>
 #include <string>
 #include <utility>
-#include <vector>
 
+#include "headers/ICCore/aligned.h"
 #include "headers/ICCore/core_types.h"
 
 namespace ICCore
@@ -23,42 +23,42 @@ struct ConformationInfo
 /**
  * @brief One set of coordinates for the atoms of a topology.
  *
- * Coordinates are stored contiguously (x0 y0 z0 x1 y1 z1 ...), in the atom
- * order of the topology. A docking pose, a protein structure of an ensemble or
- * (later) an MD frame are all conformations.
+ * Coordinates are stored as a structure of arrays (x[], y[], z[], 64-byte
+ * aligned), in the atom order of the topology, so that distance kernels can
+ * be vectorised. A docking pose, a protein structure of an ensemble or (later)
+ * an MD frame are all conformations.
  */
 class Conformation
 {
 public:
     Conformation() = default;
     explicit Conformation(std::size_t numAtoms, ConformationInfo info = {})
-        : xyz_(3 * numAtoms, 0.0), info_(std::move(info)) {}
+        : x_(numAtoms, 0.0), y_(numAtoms, 0.0), z_(numAtoms, 0.0), info_(std::move(info)) {}
 
-    std::size_t numAtoms() const { return xyz_.size() / 3; }
+    std::size_t numAtoms() const { return x_.size(); }
 
-    Vec3 position(AtomIndex atom) const
-    {
-        const std::size_t i = 3 * static_cast<std::size_t>(atom);
-        return {xyz_[i], xyz_[i + 1], xyz_[i + 2]};
-    }
+    Vec3 position(AtomIndex atom) const { return {x_[atom], y_[atom], z_[atom]}; }
 
     void setPosition(AtomIndex atom, const Vec3& position)
     {
-        const std::size_t i = 3 * static_cast<std::size_t>(atom);
-        xyz_[i]     = position.x;
-        xyz_[i + 1] = position.y;
-        xyz_[i + 2] = position.z;
+        x_[atom] = position.x;
+        y_[atom] = position.y;
+        z_[atom] = position.z;
     }
 
-    /** @brief All coordinates, 3 values per atom */
-    std::span<const double> coordinates() const { return xyz_; }
+    /** @brief Coordinates along one axis, one value per atom */
+    std::span<const double> xs() const { return x_; }
+    std::span<const double> ys() const { return y_; }
+    std::span<const double> zs() const { return z_; }
 
     const ConformationInfo& info() const { return info_; }
     ConformationInfo&       info()       { return info_; }
 
 private:
-    std::vector<double> xyz_;
-    ConformationInfo    info_;
+    AlignedVector<double> x_;
+    AlignedVector<double> y_;
+    AlignedVector<double> z_;
+    ConformationInfo      info_;
 };
 
 }

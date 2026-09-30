@@ -2,12 +2,16 @@
 // Legacy molecules are read from test/dataset with ICMole and compared with
 // their ICCore conversion.
 
+#include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <string>
 #include <unordered_map>
 
 #include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICCore/site_geometry.h"
+#include "headers/ICCore/sites.h"
 #include "headers/ICCore/topology_builder.h"
 #include "headers/ICMole/atom.h"
 #include "headers/ICMole/bond.h"
@@ -157,9 +161,12 @@ void testRegistry()
     CHECK(refs2.front() == (ConformationRef{0, 1}));
     CHECK(registry.entity(0).numConformations() == 2);
 
-    const auto c0 = registry.conformation({0, 0}).coordinates();
-    const auto c1 = registry.conformation({0, 1}).coordinates();
-    CHECK(std::equal(c0.begin(), c0.end(), c1.begin(), c1.end()));
+    const Conformation& c0 = registry.conformation({0, 0});
+    const Conformation& c1 = registry.conformation({0, 1});
+    CHECK(std::ranges::equal(c0.xs(), c1.xs()));
+    CHECK(std::ranges::equal(c0.ys(), c1.ys()));
+    CHECK(std::ranges::equal(c0.zs(), c1.zs()));
+    CHECK(reinterpret_cast<std::uintptr_t>(c0.xs().data()) % 64 == 0);
 
     // Docking poses: one entity per distinct ligand
     LegacyFileSource poses1eou(PROTLIG + "1eou/redocked.mol2", MoleType::LIGAND);
@@ -264,6 +271,77 @@ void testLegacyEnsembleTools()
     try { applyConformation(Conformation(2), moved); }
     catch (const ICMole::MoleExcept&) { thrown = true; }
     CHECK(thrown);
+}
+
+bool same(const Vec3& v, const ICMole::Coords& c)
+{
+    return v.x == c.x && v.y == c.y && v.z == c.z;
+}
+
+/** @brief Site features and ring geometry against ICMole (exact arithmetic) */
+void testSitesAndRingGeometry(const std::string& path, unsigned int moleType)
+{
+    ICMole::Molecule molecule(100, 100, moleType);
+    readLegacy(path, moleType, molecule);
+    const Record record = recordFromLegacy(molecule, {});
+    const Topology& top = *record.topology;
+    const SiteIndex sites(top);
+
+    AtomIndex a = 0;
+    std::size_t nDonors = 0, nSulfonamide = 0;
+    for (auto it = molecule.firstAtom(); it != molecule.lastAtom(); ++it, ++a)
+    {
+        const ICMole::Atom& atm = **it;
+        const Features f = sites.features(a);
+        CHECK(f.has(Feature::DONOR)         == atm.props.isDonor());
+        CHECK(f.has(Feature::ACCEPTOR)      == atm.props.isAcceptor());
+        CHECK(f.has(Feature::WEAK_DONOR)    == atm.props.isweakDonor());
+        CHECK(f.has(Feature::WEAK_ACCEPTOR) == atm.props.isweakAcceptor());
+        CHECK(f.has(Feature::CATION)        == atm.props.isCation());
+        CHECK(f.has(Feature::ANION)         == atm.props.isAnion());
+        CHECK(f.has(Feature::HYDROPHOBIC)   == atm.props.isHydrophobic());
+        CHECK(f.has(Feature::METAL)         == atm.props.isMetal());
+        CHECK(f.has(Feature::HYDROGEN)      == atm.isHydrogen());
+        CHECK(f.has(Feature::CARBON)        == atm.isCarbon());
+
+        // Sulfonamide nitrogen rule of Interactions::checkMetalNitrogenSulfonamideCase
+        bool linkedToSulfur = false;
+        for (std::size_t i = 0; i < atm.getNumBond(); ++i) linkedToSulfur = linkedToSulfur || atm.getAtomLinked(i).isSulfur();
+        CHECK(f.has(Feature::SULFONAMIDE_N) == (atm.isNitrogen() && linkedToSulfur));
+
+        // Bonded hydrogens in the ICMole neighbour order
+        std::vector<std::string> legacyH, siteH;
+        for (std::size_t i = 0; i < atm.getNumBond(); ++i)
+            if (atm.getAtomLinked(i).isHydrogen()) legacyH.push_back(atm.getAtomLinked(i).getName());
+        for (const AtomIndex h : sites.hydrogens(a)) siteH.push_back(top.atomName(h));
+        CHECK(legacyH == siteH);
+
+        nDonors += f.has(Feature::DONOR);
+        nSulfonamide += f.has(Feature::SULFONAMIDE_N);
+    }
+    CHECK(sites.atoms(Feature::DONOR).size() == nDonors);
+    CHECK(sites.atoms(Feature::SULFONAMIDE_N).size() == nSulfonamide);
+
+    // Aromatic rings: same rings, same order, same arithmetic as ICMole Cycle
+    const RingGeometry rings(sites, record.conformation);
+    std::size_t r = 0;
+    for (auto itC = molecule.firstCycle(); itC != molecule.lastCycle(); ++itC)
+    {
+        ICMole::Cycle& cycle = **itC;
+        if (!cycle.isAromatic()) continue;
+        CHECK(r < rings.numRings());
+        if (r >= rings.numRings()) break;
+
+        cycle.calcVector();
+        CHECK(same(rings.centroid(r), cycle.getFixpos()));
+        CHECK(same(rings.normalPoint(r), cycle.getNormVector()));
+        for (std::size_t k = 0; k < cycle.getNumAtom(); ++k)
+            CHECK(same(rings.atomNormalPoint(r, k), cycle.getNormVector(k)));
+        ++r;
+    }
+    CHECK(r == rings.numRings());
+    std::cout << "  " << path.substr(PROTLIG.size()) << ": " << nDonors << " donors, "
+              << nSulfonamide << " sulfonamide N, " << rings.numRings() << " aromatic rings" << std::endl;
 }
 
 /** @brief Ethanol, with optional changes to test the strict identity */
@@ -439,6 +517,11 @@ int main()
         testLegacyImport(PROTLIG + "4d3j/ligand.mol2", MoleType::LIGAND);
         testRegistry();
         testLegacyEnsembleTools();
+        std::cout << "Sites and ring geometry:" << std::endl;
+        testSitesAndRingGeometry(PROTLIG + "1eou/protein.mol2", MoleType::PROTEIN);
+        testSitesAndRingGeometry(PROTLIG + "2rh1/protein.mol2", MoleType::PROTEIN);
+        testSitesAndRingGeometry(PROTLIG + "1eou/ligand.mol2", MoleType::LIGAND);
+        testSitesAndRingGeometry(PROTLIG + "4d3j/ligand.mol2", MoleType::LIGAND);
     }
     catch (ICMole::MoleExcept& e)
     {
