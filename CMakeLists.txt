@@ -143,6 +143,10 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/sites.cpp
     source/sources/ICCore/site_geometry.cpp
 
+    # Native interaction detection on ICCore (IChem 6 migration)
+    source/sources/ICInteract/table.cpp
+    source/sources/ICInteract/detector.cpp
+
     # SVM code
     source/sources/ICSVM/svm_main.cpp
     source/sources/ICSVM/svm_learn.c
@@ -160,6 +164,7 @@ target_include_directories(ichem_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/source
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICCore
+        ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICInteract
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICMole
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICTools
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICPars

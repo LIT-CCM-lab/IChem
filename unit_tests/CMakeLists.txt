@@ -72,3 +72,23 @@ add_test(
     NAME ICTools_ifp_ensemble
     COMMAND ifp_ensemble_tests
 )
+
+# ICInteract/parity_test.cpp: native interaction detection vs the legacy one
+add_executable(parity_unit_tests
+    ICInteract/parity_test.cpp
+)
+
+target_link_libraries(parity_unit_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(parity_unit_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICInteract_parity
+    COMMAND parity_unit_tests
+)

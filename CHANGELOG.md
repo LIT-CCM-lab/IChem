@@ -46,6 +46,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Molecules are still read and perceived by ICMole and converted.
 - The receptor KD-tree is built once per receptor conformation in the ensemble
   mode (`Interactions::prepareReceptor`), instead of once per ligand.
+- New `ICInteract` module: interaction detection on ICCore topologies and
+  conformations (interaction sites, ring geometry, interaction table with
+  provenance, stacking merge and hydrophobic clustering as filters). It
+  reproduces the legacy detection exactly (same interactions, order, atoms,
+  distances and angles on the 374 test pairs and the docking poses, for seven
+  profile / merge / threshold variants: `parity_unit_tests --full`). Not used
+  by the tools yet.
 
 ## [IChem_5.3.14] - 2026-09-30
 
