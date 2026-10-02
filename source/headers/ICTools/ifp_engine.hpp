@@ -77,6 +77,12 @@ struct IFPOptions {
 
     // Redundant fused-ring stacking handling (-mergeStack), merged by default
     ICMole::StackMerge stackMerge = ICMole::StackMerge::CENTER;
+    bool stackMergeGiven = false;
+
+    // Ensemble mode: every interaction found, without the legacy hydrophobic
+    // selection, hydrophobic clustering and stacking merge (--raw; -mergeStack
+    // still applies when given)
+    bool rawInteractions = false;
 
     InteractionOverrides overrides;
 };

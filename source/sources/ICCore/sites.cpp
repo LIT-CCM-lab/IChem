@@ -8,7 +8,7 @@ namespace ICCore
 namespace
 {
 
-constexpr std::size_t NUM_FEATURES = 12;
+constexpr std::size_t NUM_FEATURES = 11;
 
 std::size_t featureSlot(Feature feature)
 {
@@ -44,10 +44,7 @@ SiteIndex::SiteIndex(const Topology& topology)
         f.set(Feature::CARBON,        element == 6);
 
         for (const AtomIndex n : topology.neighbours(a))
-        {
-            if (element == 7 && topology.atomicNumber(n) == 16) f.set(Feature::SULFONAMIDE_N);
             if (topology.atomicNumber(n) == 1) hydrogens.push_back(n);
-        }
         offsets[a + 1] = static_cast<std::uint32_t>(hydrogens.size());
 
         features_[a] = f;

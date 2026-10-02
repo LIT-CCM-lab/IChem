@@ -2,76 +2,96 @@
 #define ICINTERACT_SETTINGS_H
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
 /**
  * @file settings.h
- * @brief Interaction kinds and detection settings of the native (ICCore based)
- * interaction detection.
+ * @brief Interaction kinds and detection settings.
+ *
+ * Detection is symmetric: it looks at two partners, A and B, without
+ * assuming which one is the receptor. The direction of an interaction (which
+ * partner holds the donor, the cation...) is its role side; receptor/ligand
+ * names (e.g. HBond_PROT) only appear in views relative to a reference
+ * partner, such as the IFP.
  */
 namespace ICInteract
 {
 
-/** @brief Interaction kinds (same set as the legacy InterType) */
 enum class InteractionKind : std::uint8_t
 {
     HYDROPHOBIC,
-    AR_FACE_FACE,
-    AR_EDGE_FACE,
-    HBOND_PROT,     /*!< Receptor donor */
-    HBOND_LIG,      /*!< Ligand donor */
-    IONIC_PROT,     /*!< Receptor cation */
-    IONIC_LIG,      /*!< Ligand cation */
-    PI_CATION,
-    METAL,
-    WHBOND_PROT,    /*!< Receptor weak donor */
-    WHBOND_LIG      /*!< Ligand weak donor */
+    STACK_FACE_FACE,
+    STACK_EDGE_FACE,
+    HBOND,           /*!< Role: the donor partner */
+    WEAK_HBOND,      /*!< Role: the donor partner */
+    IONIC,           /*!< Role: the cation partner */
+    PI_CATION,       /*!< Role: the ring partner */
+    METAL            /*!< Role: the metal partner */
 };
 
-inline constexpr std::size_t NUM_KINDS = 11;
+inline constexpr std::size_t NUM_KINDS = 8;
 
-/** @brief Name used by the IFP listings (legacy names, e.g. "HBond_PROT") */
 std::string_view kindName(InteractionKind kind);
 
-/** @brief Bit of the kind within the 11 bits of a residue (the IFP layout) */
-inline constexpr int ifpBit(InteractionKind kind) { return static_cast<int>(kind); }
-
-/** @brief Distances (Angstrom) and angles (radian), with the legacy defaults */
-struct DetectionParameters
+/** @brief Partner of a complex */
+enum class Side : std::uint8_t
 {
-    // Maximal distances
-    double Dist_H        = 3.5;
-    double Dist_Hyd      = 4.5;
-    double Dist_Ionic    = 4.0;
-    double Dist_Metal    = 2.8;
-    double Dist_Arom     = 5.5;
-    double Dist_PiCation = 5.0;
-    double Dist_WHBond   = 3.5;
-
-    // Minimal distances
-    double dist_H        = 2.3;
-    double dist_Hyd      = 3.2;
-    double dist_Ionic    = 2.3;
-    double dist_Metal    = 1.8;
-    double dist_Arom     = 3.2;
-    double dist_WHBond   = 2.3;
-    double dist_PiCation = 2.3;
-
-    // Angle windows: median +/- tolerance
-    double Angl_H        = M_PI;
-    double AngT_H        = M_PI / 3;
-    double Angl_AromFF   = M_PI;
-    double AngT_AromFF   = M_PI / 6;
-    double Angl_AromEF   = M_PI / 2;
-    double AngT_AromEF   = M_PI / 3;
-    double Angl_PiCation = M_PI;
-    double AngT_PiCation = M_PI / 6;
-    double Angl_WHBond   = M_PI;
-    double AngT_WHBond   = M_PI / 6;
+    A,
+    B,
+    NONE   /*!< Interaction without direction (hydrophobic, stacking) */
 };
 
-/** @brief Stackings between two fused ring systems (-mergeStack) */
+/** @brief Distance range between two pharmacophore points, in Angstrom */
+struct DistanceWindow
+{
+    double min = 0.0;
+    double max = 0.0;
+};
+
+/** @brief Donor-acceptor distance, and angle donor-H...acceptor at the hydrogen (radian) */
+struct HBondParameters
+{
+    DistanceWindow distance;
+    double angle          = M_PI;
+    double angleTolerance = M_PI / 3;
+};
+
+/** @brief Ring centroid-cation distance, and angle to the ring normal (or its supplement) */
+struct PiCationParameters
+{
+    DistanceWindow distance{2.3, 5.0};
+    double angle          = M_PI;
+    double angleTolerance = M_PI / 6;
+};
+
+/**
+ * @brief Ring centroid distance (also the window of the ring carbon pairs
+ * tested), and the windows of the angle between ring atom normals
+ */
+struct StackingParameters
+{
+    DistanceWindow distance{3.2, 5.5};
+    double faceAngle     = M_PI;
+    double faceTolerance = M_PI / 6;
+    double edgeAngle     = M_PI / 2;
+    double edgeTolerance = M_PI / 3;
+};
+
+/** @brief Thresholds of every rule, with the legacy defaults */
+struct DetectionParameters
+{
+    DistanceWindow     hydrophobic{3.2, 4.5};
+    StackingParameters stacking;
+    HBondParameters    hbond{{2.3, 3.5}, M_PI, M_PI / 3};
+    HBondParameters    weakHBond{{2.3, 3.5}, M_PI, M_PI / 6};
+    DistanceWindow     ionic{2.3, 4.0};
+    PiCationParameters piCation;
+    DistanceWindow     metal{1.8, 2.8};
+};
+
+/** @brief Stackings between two fused ring systems */
 enum class StackMerge : std::uint8_t
 {
     NONE,     /*!< Every ring-ring stacking */
@@ -83,21 +103,23 @@ struct DetectionSettings
 {
     DetectionParameters params;
 
-    /** @brief Detected kinds, bit i = InteractionKind i (all by default) */
+    /** @brief Kinds reported, bit i = InteractionKind i (all by default) */
     std::uint32_t kinds = (1u << NUM_KINDS) - 1;
-
-    /** @brief Hydrophobic receptor atoms must have a hydrophobic environment (--newH) */
-    bool densityFilter = false;
-
-    /** @brief Merge hydrophobic contacts closer than 1 Angstrom */
-    bool clusterHydrophobic = true;
-
-    StackMerge stackMerge = StackMerge::CENTER;
 
     bool detects(InteractionKind kind) const
     {
         return (kinds >> static_cast<unsigned>(kind)) & 1u;
     }
+
+    // Filters, applied in this order. None by default: every interaction found is reported.
+
+    /** @brief Hydrophobic contacts selected as the legacy detection does (LegacyHydrophobicSelection) */
+    bool legacyHydrophobicSelection = false;
+
+    StackMerge stackMerge = StackMerge::NONE;
+
+    /** @brief Merge hydrophobic contacts closer than 1 Angstrom (HydrophobicClustering) */
+    bool clusterHydrophobic = false;
 };
 
 }

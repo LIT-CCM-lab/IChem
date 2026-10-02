@@ -19,11 +19,12 @@
 
 #include "headers/ICCore/legacy_bridge.h"
 #include "headers/ICCore/sites.h"
-#include "headers/ICInteract/detector.h"
+#include "headers/ICInteract/pipeline.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/cycle.h"
 #include "headers/ICMole/residu.h"
 #include "headers/ICPars/molereader.h"
+#include "headers/ICPharm/perception.h"
 #include "headers/ICTools/switch.h"
 
 using namespace std;
@@ -244,57 +245,54 @@ std::string describeSide(const ICCore::Topology& topology, const std::vector<ICC
     return names + '\t' + serials + '\t' + residueName(topology, topology.atomResidue(atoms.front()));
 }
 
-// Topology residue an interaction is credited to (the ring's for a ring)
-ICCore::ResidueIndex anchorResidue(const ICInteract::SiteRef& anchor, const ICCore::SiteIndex& sites) {
-    const ICCore::Topology& topology = sites.topology();
-    if (anchor.kind == ICInteract::SiteKind::RING)
-        return topology.atomResidue(topology.groupAtoms(sites.aromaticRings()[anchor.index])[0]);
-    return topology.atomResidue(anchor.index);
-}
-
-// Native detection settings of the IFP options (angles given in degrees)
+// Detection settings of the IFP options (angles given in degrees)
 ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
     ICInteract::DetectionSettings settings;
     ICInteract::DetectionParameters& p = settings.params;
     const InteractionOverrides& o = options.overrides;
 
-    if (o.has_D_Hb)  p.Dist_H        = o.D_Hb;
-    if (o.has_D_Hyd) p.Dist_Hyd      = o.D_Hyd;
-    if (o.has_D_Io)  p.Dist_Ionic    = o.D_Io;
-    if (o.has_D_Me)  p.Dist_Metal    = o.D_Me;
-    if (o.has_D_Ar)  p.Dist_Arom     = o.D_Ar;
-    if (o.has_D_WHb) p.Dist_WHBond   = o.D_WHb;
-    if (o.has_D_Pic) p.Dist_PiCation = o.D_Pic;
+    if (o.has_D_Hb)  p.hbond.distance.max     = o.D_Hb;
+    if (o.has_D_Hyd) p.hydrophobic.max        = o.D_Hyd;
+    if (o.has_D_Io)  p.ionic.max              = o.D_Io;
+    if (o.has_D_Me)  p.metal.max              = o.D_Me;
+    if (o.has_D_Ar)  p.stacking.distance.max  = o.D_Ar;
+    if (o.has_D_WHb) p.weakHBond.distance.max = o.D_WHb;
+    if (o.has_D_Pic) p.piCation.distance.max  = o.D_Pic;
 
-    if (o.has_d_Hb)  p.dist_H        = o.d_Hb;
-    if (o.has_d_Hyd) p.dist_Hyd      = o.d_Hyd;
-    if (o.has_d_Io)  p.dist_Ionic    = o.d_Io;
-    if (o.has_d_Me)  p.dist_Metal    = o.d_Me;
-    if (o.has_d_Ar)  p.dist_Arom     = o.d_Ar;
-    if (o.has_d_WHb) p.dist_WHBond   = o.d_WHb;
-    if (o.has_d_Pic) p.dist_PiCation = o.d_Pic;
+    if (o.has_d_Hb)  p.hbond.distance.min     = o.d_Hb;
+    if (o.has_d_Hyd) p.hydrophobic.min        = o.d_Hyd;
+    if (o.has_d_Io)  p.ionic.min              = o.d_Io;
+    if (o.has_d_Me)  p.metal.min              = o.d_Me;
+    if (o.has_d_Ar)  p.stacking.distance.min  = o.d_Ar;
+    if (o.has_d_WHb) p.weakHBond.distance.min = o.d_WHb;
+    if (o.has_d_Pic) p.piCation.distance.min  = o.d_Pic;
 
     constexpr double DEG = M_PI / 180.0;
-    if (o.has_a_H)     p.Angl_H        = o.a_H * DEG;
-    if (o.has_at_H)    p.AngT_H        = o.at_H * DEG;
-    if (o.has_a_ArFF)  p.Angl_AromFF   = o.a_ArFF * DEG;
-    if (o.has_at_ArFF) p.AngT_AromFF   = o.at_ArFF * DEG;
-    if (o.has_a_ArEF)  p.Angl_AromEF   = o.a_ArEF * DEG;
-    if (o.has_at_ArEF) p.AngT_AromEF   = o.at_ArEF * DEG;
-    if (o.has_a_Pic)   p.Angl_PiCation = o.a_Pic * DEG;
-    if (o.has_at_Pic)  p.AngT_PiCation = o.at_Pic * DEG;
+    if (o.has_a_H)     p.hbond.angle             = o.a_H * DEG;
+    if (o.has_at_H)    p.hbond.angleTolerance    = o.at_H * DEG;
+    if (o.has_a_ArFF)  p.stacking.faceAngle      = o.a_ArFF * DEG;
+    if (o.has_at_ArFF) p.stacking.faceTolerance  = o.at_ArFF * DEG;
+    if (o.has_a_ArEF)  p.stacking.edgeAngle      = o.a_ArEF * DEG;
+    if (o.has_at_ArEF) p.stacking.edgeTolerance  = o.at_ArEF * DEG;
+    if (o.has_a_Pic)   p.piCation.angle          = o.a_Pic * DEG;
+    if (o.has_at_Pic)  p.piCation.angleTolerance = o.at_Pic * DEG;
 
     // Only the kinds of the fingerprint profile
     settings.kinds = 0;
-    for (std::size_t kind = 0; kind < ICInteract::NUM_KINDS; ++kind)
-        if (ifpBitActive(options.bitMask, static_cast<int>(kind))) settings.kinds |= 1u << kind;
+    for (int bit = 0; bit < 11; ++bit)
+        if (ifpBitActive(options.bitMask, bit))
+            settings.kinds |= 1u << static_cast<unsigned>(ICInteract::legacyBitKind(bit));
 
-    settings.densityFilter      = !options.oldHydrophobic;
-    settings.clusterHydrophobic = true;
-    switch (options.stackMerge) {
-        case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
-        case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
-        case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
+    // Legacy selections, unless every interaction is asked for (--raw)
+    settings.legacyHydrophobicSelection = !options.rawInteractions;
+    settings.clusterHydrophobic         = !options.rawInteractions;
+    settings.stackMerge                 = ICInteract::StackMerge::NONE;
+    if (!options.rawInteractions || options.stackMergeGiven) {
+        switch (options.stackMerge) {
+            case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
+            case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
+            case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
+        }
     }
     return settings;
 }
@@ -305,13 +303,17 @@ std::string fixed(double value, int decimals) {
     return oss.str();
 }
 
-PairResult computePair(const ReceptorEntity& receptor, const ICInteract::ReceptorFrame& receptorFrame,
+// IFP view of the interactions: the receptor (partner A) is the reference
+PairResult computePair(const ReceptorEntity& receptor, const ICInteract::PartnerFrame& receptorFrame,
                        const LigandEntity& ligand, const ICCore::Conformation& ligandConformation,
+                       const ICPharm::PerceptionRules& ligandRules,
                        const Layout& layout, const IFPOptions& options,
-                       const ICInteract::DetectionSettings& settings) {
+                       const ICInteract::DetectionPipeline& pipeline) {
 
-    const ICInteract::LigandFrame ligandFrame(*ligand.sites, ligandConformation);
-    const ICInteract::InteractionTable table = ICInteract::detect(receptorFrame, ligandFrame, settings);
+    const ICInteract::PartnerFrame ligandFrame(*ligand.sites, ligandConformation, ligandRules);
+    const ICInteract::InteractionTable table = pipeline.detect(receptorFrame, ligandFrame);
+    const ICPharm::PharmacophoreSet& recPharm = receptorFrame.pharmacophores();
+    const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
     const ICCore::Topology& recTop = receptor.sites->topology();
     const ICCore::Topology& ligTop = ligand.sites->topology();
 
@@ -321,21 +323,25 @@ PairResult computePair(const ReceptorEntity& receptor, const ICInteract::Recepto
     for (std::size_t row = 0; row < table.size(); ++row) {
         const ICInteract::Interaction it = table.get(row);
 
-        const std::size_t position = receptor.layoutPosition[anchorResidue(it.receptorAnchor, *receptor.sites)];
-        const int bit = ICInteract::ifpBit(it.kind);
-        if (position != NO_POSITION && ifpBitActive(options.bitMask, bit)) {
+        const int bit = ICInteract::legacyBit(it.kind, it.role, ICInteract::Side::A);
+        if (!ifpBitActive(options.bitMask, bit)) continue;
+
+        const std::size_t position = receptor.layoutPosition[recPharm.residue(it.anchorA)];
+        if (position != NO_POSITION) {
             ifp.bitOn(static_cast<unsigned int>(position * static_cast<std::size_t>(layout.bitsPerResidue)
                                                 + static_cast<std::size_t>(bit)));
         }
 
-        const std::vector<ICCore::AtomIndex> receptorAtoms = ICInteract::siteAtoms(table, it.receptor, *receptor.sites);
-        const std::vector<ICCore::AtomIndex> ligandAtoms   = ICInteract::siteAtoms(table, it.ligand, *ligand.sites);
+        const auto receptorSide = ICInteract::siteAtoms(table, it.a, recPharm);
+        const auto ligandSide   = ICInteract::siteAtoms(table, it.b, ligPharm);
+        const std::vector<ICCore::AtomIndex> receptorAtoms(receptorSide.begin(), receptorSide.end());
+        const std::vector<ICCore::AtomIndex> ligandAtoms(ligandSide.begin(), ligandSide.end());
 
         PairRow pairRow;
-        pairRow.key = {static_cast<unsigned int>(it.kind), receptorAtoms, ligandAtoms};
+        pairRow.key = {static_cast<unsigned int>(bit), receptorAtoms, ligandAtoms};
         std::sort(pairRow.key.receptor.begin(), pairRow.key.receptor.end());
         std::sort(pairRow.key.ligand.begin(), pairRow.key.ligand.end());
-        pairRow.definition = std::string(ICInteract::kindName(it.kind)) + '\t'
+        pairRow.definition = std::string(ICInteract::legacyBitName(bit)) + '\t'
                            + describeSide(recTop, receptorAtoms) + '\t'
                            + describeSide(ligTop, ligandAtoms);
         pairRow.value = fixed(it.distance, 3) + '\t'
@@ -528,7 +534,13 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     // Complexes (receptor slot, ligand slot), written in this order
     std::map<std::pair<std::size_t, std::size_t>, ComplexOutput> outputs;
 
-    const ICInteract::DetectionSettings settings = detectionSettings(options);
+    const ICInteract::DetectionPipeline pipeline(detectionSettings(options));
+
+    // Pharmacophore definitions: --newH applies to the receptor
+    ICPharm::PerceptionOptions receptorPerception;
+    receptorPerception.hydrophobicEnvironment = !options.oldHydrophobic;
+    const ICPharm::PerceptionRules receptorRules = ICPharm::PerceptionRules::defaults(receptorPerception);
+    const ICPharm::PerceptionRules ligandRules   = ICPharm::PerceptionRules::defaults();
 
     // Pairs in output order
     struct PairTask { std::size_t r, i, l, j; };
@@ -549,13 +561,14 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
                              ligandSlot.at(ligandRefs[k].entity), ligandRefs[k].conformation});
     }
 
-    // One frame (KD-tree, ring geometry) per receptor conformation, shared read-only
-    std::map<std::pair<std::size_t, std::size_t>, std::unique_ptr<ICInteract::ReceptorFrame>> frames;
+    // One frame (pharmacophores, KD-trees) per receptor conformation, shared read-only
+    std::map<std::pair<std::size_t, std::size_t>, std::unique_ptr<ICInteract::PartnerFrame>> frames;
     for (const PairTask& task : tasks) {
         auto& frame = frames[{task.r, task.i}];
         if (!frame) {
-            frame = std::make_unique<ICInteract::ReceptorFrame>(
-                *receptors[task.r].sites, registry.entity(receptors[task.r].entity).conformation(task.i));
+            frame = std::make_unique<ICInteract::PartnerFrame>(
+                *receptors[task.r].sites, registry.entity(receptors[task.r].entity).conformation(task.i),
+                receptorRules);
         }
     }
 
@@ -572,7 +585,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
             const PairTask& task = tasks[first + k];
             results[k] = computePair(receptors[task.r], *frames.at({task.r, task.i}),
                                      ligands[task.l], registry.entity(ligands[task.l].entity).conformation(task.j),
-                                     layout, options, settings);
+                                     ligandRules, layout, options, pipeline);
         });
         for (std::size_t k = 0; k < count; ++k) {
             const PairTask& task = tasks[first + k];

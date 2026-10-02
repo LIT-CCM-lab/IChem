@@ -158,11 +158,15 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         else if (key == "--newH") {
             options.oldHydrophobic  = false;
         }
+        else if (key == "--raw") {
+            options.rawInteractions = true;
+        }
         else if (key == "-mergeStack") {
             if (!hasValue) {
                 throw MoleExcept(9020101, "IChem::IFP", "Option -mergeStack requires a value: closest or noMerge");
             }
             options.stackMerge = Interactions::parseStackMerge(value);
+            options.stackMergeGiven = true;
         }
         else if (key == "-threads") {
             char* end = nullptr;
@@ -305,7 +309,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             oss << "Unknown IFP option: " << key
                 << ". Allowed options include: "
                 << "--all, --basic, --weakh, --picat, --metal, --old, "
-                << "--solvent, --cofactor, --newH, -mergeStack, -multi, -threads, "
+                << "--solvent, --cofactor, --newH, --raw, -mergeStack, -multi, -threads, "
                 << "-name, -D_*, -d_*, -a_*, -at_*";
             throw MoleExcept(9020101, "IChem::IFP", oss.str());
         }

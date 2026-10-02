@@ -288,7 +288,7 @@ void testSitesAndRingGeometry(const std::string& path, unsigned int moleType)
     const SiteIndex sites(top);
 
     AtomIndex a = 0;
-    std::size_t nDonors = 0, nSulfonamide = 0;
+    std::size_t nDonors = 0;
     for (auto it = molecule.firstAtom(); it != molecule.lastAtom(); ++it, ++a)
     {
         const ICMole::Atom& atm = **it;
@@ -304,11 +304,6 @@ void testSitesAndRingGeometry(const std::string& path, unsigned int moleType)
         CHECK(f.has(Feature::HYDROGEN)      == atm.isHydrogen());
         CHECK(f.has(Feature::CARBON)        == atm.isCarbon());
 
-        // Sulfonamide nitrogen rule of Interactions::checkMetalNitrogenSulfonamideCase
-        bool linkedToSulfur = false;
-        for (std::size_t i = 0; i < atm.getNumBond(); ++i) linkedToSulfur = linkedToSulfur || atm.getAtomLinked(i).isSulfur();
-        CHECK(f.has(Feature::SULFONAMIDE_N) == (atm.isNitrogen() && linkedToSulfur));
-
         // Bonded hydrogens in the ICMole neighbour order
         std::vector<std::string> legacyH, siteH;
         for (std::size_t i = 0; i < atm.getNumBond(); ++i)
@@ -317,10 +312,8 @@ void testSitesAndRingGeometry(const std::string& path, unsigned int moleType)
         CHECK(legacyH == siteH);
 
         nDonors += f.has(Feature::DONOR);
-        nSulfonamide += f.has(Feature::SULFONAMIDE_N);
     }
     CHECK(sites.atoms(Feature::DONOR).size() == nDonors);
-    CHECK(sites.atoms(Feature::SULFONAMIDE_N).size() == nSulfonamide);
 
     // Aromatic rings: same rings, same order, same arithmetic as ICMole Cycle
     const RingGeometry rings(sites, record.conformation);
@@ -341,7 +334,7 @@ void testSitesAndRingGeometry(const std::string& path, unsigned int moleType)
     }
     CHECK(r == rings.numRings());
     std::cout << "  " << path.substr(PROTLIG.size()) << ": " << nDonors << " donors, "
-              << nSulfonamide << " sulfonamide N, " << rings.numRings() << " aromatic rings" << std::endl;
+              << rings.numRings() << " aromatic rings" << std::endl;
 }
 
 /** @brief Ethanol, with optional changes to test the strict identity */

@@ -6,29 +6,31 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "headers/ICCore/core_types.h"
 #include "headers/ICCore/topology.h"
 #include "headers/ICInteract/settings.h"
+#include "headers/ICPharm/pharmacophore.h"
 
 namespace ICInteract
 {
 
 using ICCore::AtomIndex;
 using ICCore::Vec3;
+using ICPharm::PharmacophoreIndex;
 
 /** @brief What one side of an interaction is */
 enum class SiteKind : std::uint8_t
 {
-    ATOM,     /*!< index = atom index */
-    RING,     /*!< index = aromatic ring slot (ICCore::SiteIndex::aromaticRings order) */
-    ATOM_SET  /*!< index = atom set of the table (merged fused rings) */
+    PHARMACOPHORE,  /*!< index = pharmacophore of the partner */
+    ATOM_SET        /*!< index = atom set of the table (merged stackings) */
 };
 
 struct SiteRef
 {
-    SiteKind      kind  = SiteKind::ATOM;
+    SiteKind      kind  = SiteKind::PHARMACOPHORE;
     std::uint32_t index = ICCore::NO_INDEX;
 
     friend bool operator==(const SiteRef&, const SiteRef&) = default;
@@ -37,22 +39,23 @@ struct SiteRef
 /** @brief One interaction, as appended to or read from an InteractionTable */
 struct Interaction
 {
-    InteractionKind kind = InteractionKind::HYDROPHOBIC;
-    SiteRef   receptor;         /*!< Receptor side */
-    SiteRef   ligand;           /*!< Ligand side */
-    SiteRef   receptorAnchor;   /*!< Atom or ring representing the receptor side (residue of the IFP bit) */
-    SiteRef   ligandAnchor;     /*!< Atom or ring representing the ligand side */
+    InteractionKind    kind = InteractionKind::HYDROPHOBIC;
+    Side               role = Side::NONE;  /*!< Partner of the donor, cation, metal or pi-cation ring */
+    SiteRef            a;                  /*!< Side on partner A */
+    SiteRef            b;                  /*!< Side on partner B */
+    PharmacophoreIndex anchorA = ICCore::NO_INDEX;  /*!< Pharmacophore representing side A (its residue...) */
+    PharmacophoreIndex anchorB = ICCore::NO_INDEX;
     double    distance = 0.0;
     double    angle    = std::numeric_limits<double>::quiet_NaN();  /*!< Radian, NaN when not defined */
-    AtomIndex hydrogen = ICCore::NO_INDEX;  /*!< Hydrogen of an H-bond */
-    Vec3      center;           /*!< Midpoint of the two interacting points */
+    AtomIndex hydrogen = ICCore::NO_INDEX;  /*!< Hydrogen of an H-bond (atom of the role partner) */
+    Vec3      center;                       /*!< Midpoint of the two interacting points */
 
     bool hasAngle() const { return !std::isnan(angle); }
 };
 
 /**
- * @brief Interactions of one (receptor conformation, ligand conformation)
- * pair, stored as a structure of arrays, in canonical order.
+ * @brief Interactions of one pair of partner conformations, stored as a
+ * structure of arrays: grouped by rule (kind), each rule in its own order.
  *
  * Tables are not modified by filters: a filter builds a new table, and each
  * of its interactions lists the interactions of the input table it comes from
@@ -80,15 +83,39 @@ public:
 
     std::size_t append(const Interaction& interaction, std::span<const std::uint32_t> sources = {});
 
+    /** @brief Append row i of another table (its atom sets copied), with the given sources */
+    std::size_t appendFrom(const InteractionTable& other, std::size_t i, std::span<const std::uint32_t> sources);
+
 private:
-    std::vector<InteractionKind> kind_;
-    std::vector<SiteRef>         receptor_, ligand_, receptorAnchor_, ligandAnchor_;
-    std::vector<double>          distance_, angle_;
-    std::vector<AtomIndex>       hydrogen_;
-    std::vector<double>          cx_, cy_, cz_;
-    ICCore::IndexTable           sources_;
-    ICCore::IndexTable           atomSets_;
+    std::vector<InteractionKind>    kind_;
+    std::vector<Side>               role_;
+    std::vector<SiteRef>            a_, b_;
+    std::vector<PharmacophoreIndex> anchorA_, anchorB_;
+    std::vector<double>             distance_, angle_;
+    std::vector<AtomIndex>          hydrogen_;
+    std::vector<double>             cx_, cy_, cz_;
+    ICCore::IndexTable              sources_;
+    ICCore::IndexTable              atomSets_;
 };
+
+/** @brief Atoms of one side of an interaction: the pharmacophore members, or the atom set */
+std::span<const AtomIndex> siteAtoms(const InteractionTable& table, const SiteRef& site,
+                                     const ICPharm::PharmacophoreSet& pharmacophores);
+
+/**
+ * @brief Bit of the legacy IFP (0..10) of an interaction, relative to a
+ * reference partner (the receptor): 0 hydrophobic, 1 face/face, 2 edge/face,
+ * 3/4 H-bond with the donor on the reference / other partner, 5/6 ionic with
+ * the cation on the reference / other partner, 7 pi-cation, 8 metal, 9/10
+ * weak H-bond (donor on the reference / other partner)
+ */
+int legacyBit(InteractionKind kind, Side role, Side reference);
+
+/** @brief Kind of a legacy IFP bit (0..10) */
+InteractionKind legacyBitKind(int bit);
+
+/** @brief Name of a legacy IFP bit in the listings ("HBond_PROT"...) */
+std::string_view legacyBitName(int bit);
 
 }
 

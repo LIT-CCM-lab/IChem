@@ -151,7 +151,16 @@ set(ICHEM_CORE_SOURCES
     # Native interaction detection on ICCore (IChem 6 migration)
     source/sources/ICInteract/geometry.cpp
     source/sources/ICInteract/table.cpp
-    source/sources/ICInteract/detector.cpp
+    source/sources/ICInteract/partner_frame.cpp
+    source/sources/ICInteract/rules/contacts.cpp
+    source/sources/ICInteract/rules/hydrophobic.cpp
+    source/sources/ICInteract/rules/stacking.cpp
+    source/sources/ICInteract/rules/hbond.cpp
+    source/sources/ICInteract/rules/ionic.cpp
+    source/sources/ICInteract/rules/pication.cpp
+    source/sources/ICInteract/rules/metal.cpp
+    source/sources/ICInteract/filters.cpp
+    source/sources/ICInteract/pipeline.cpp
 
     # SVM code
     source/sources/ICSVM/svm_main.cpp

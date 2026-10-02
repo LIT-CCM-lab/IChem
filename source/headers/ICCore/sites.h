@@ -22,9 +22,8 @@ enum class Feature : std::uint32_t
     HYDROPHOBIC    = 1u << 6,
     METAL          = 1u << 7,
     AROMATIC       = 1u << 8,
-    SULFONAMIDE_N  = 1u << 9,   /*!< Nitrogen bonded to a sulfur (metal coordination rule) */
-    HYDROGEN       = 1u << 10,  /*!< Atomic number 1, as ICMole's isHydrogen() */
-    CARBON         = 1u << 11
+    HYDROGEN       = 1u << 9,   /*!< Atomic number 1, as ICMole's isHydrogen() */
+    CARBON         = 1u << 10
 };
 
 using Features = FlagSet<Feature>;
@@ -35,7 +34,7 @@ using Features = FlagSet<Feature>;
  * bonded to each atom (in neighbour order).
  *
  * Features derive from the perceived atom flags (and the element for
- * SULFONAMIDE_N, HYDROGEN, CARBON). A site index is built once per topology and
+ * HYDROGEN and CARBON). A site index is built once per topology and
  * shared by every conformation.
  */
 class SiteIndex

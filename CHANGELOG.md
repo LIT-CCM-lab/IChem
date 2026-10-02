@@ -26,18 +26,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IFP_R<r>_L<l>.txt` (conformations, IFP definition, unique interactions with
   their atoms, and their distance / angle for each (i, j) conformation pair)
   and `IFP_R<r>_L<l>.bits` (one `i j bitstring` line per pair).
+- `--raw` (ensemble mode): every interaction found, without the legacy
+  hydrophobic selection (closest atom of each residue per ligand atom),
+  hydrophobic merging and stacking merge (`-mergeStack` still applies when
+  given).
 
 ### Changed
 
 - `IChem IFP protein ligand` now runs the ensemble mode (as `-r protein -l
   ligand`): nothing is printed, the two files above are written in the current
-  directory. Their interactions, IFP definition and bitstring are those printed
-  by 5.3.14, the interactions being listed in a canonical order: (ligand atom,
-  receptor atom) pairs instead of the order of the spatial search structure
-  (same interactions and fingerprints; the order changes in 154 of the 374
-  test pairs). The `protein ligand ligand_ref` and 4-file Tanimoto forms are
-  unchanged, and so are ints and grim, whose triplet fingerprints and
-  alignments depend on the default order.
+  directory. The `protein ligand ligand_ref` and 4-file Tanimoto forms are
+  unchanged, and so are ints and grim (legacy detection, default order).
+- The ensemble mode detects interactions symmetrically, between the
+  pharmacophores of two partners, without assuming which one is the
+  receptor. It retrieves the 5.3.14 interactions, with these deliberate
+  changes (effects measured on the 374 test pairs, `--all`):
+  - pi-cation: the same thresholds whichever partner holds the ring (minimum
+    distance `-d_Pic`, angle bounds included); a ring of the ligand used
+    `-d_Ar` as minimum distance (new interactions with a cation 2.3-3.2 A
+    from a ligand ring: 9 of the 120 4d3j docking pairs gain the pi-cation
+    bit);
+  - metals are never cations (no ionic or pi-cation interaction with a metal,
+    only metal coordination), and metal coordination is detected in both
+    directions (a metal of the ligand file coordinated by receptor acceptors,
+    credited to the coordinating residue): pi-cation bit lost on 3 pairs;
+  - no nitrogen-sulfur metal rule: a nitrogen coordinates a metal only when
+    it is typed as an acceptor. Metal bit lost on 5 pairs: zinc-sulfonamide
+    nitrogens typed N.3, 4 of them with a -1 charge, which the current atom
+    typing does not mark as acceptors (N.3 is never an acceptor);
+  - `--newH`: the hydrophobic environment is a property of the receptor
+    hydrophobic atoms, counted on heavy atoms only (ring centres no longer
+    counted), for every hydrophobic contact of the atom (aromatic ring atom
+    pairs included): hydrophobic bit gained on 39 pairs, lost on 5;
+  - no duplicate interactions: a hydrophobic atom pair of fused aromatic
+    rings is reported once (was once per ring pair); the hydrophobic merging
+    then differs in the listing of 22 pairs, not in the bits;
+  - Face/Face or Edge/Face is decided whatever the requested bits;
+  - the stacking ring centroid distance is limited by `-D_Ar` (was the
+    largest of all maximum distances);
+  - stacking merge: fused ring systems are computed over all the rings of
+    each partner (the receptor ones were computed among the stacking rings of
+    one residue), e.g. the pyrroles of a heme joined by the porphyrin ring;
+  - interactions are listed by kind, then in (ligand, receptor) atom order.
 
 ### Internal
 
@@ -49,15 +79,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Molecules are still read and perceived by ICMole and converted.
 - The receptor KD-tree is built once per receptor conformation in the ensemble
   mode (`Interactions::prepareReceptor`), instead of once per ligand.
-- New `ICInteract` module: interaction detection on ICCore topologies and
-  conformations (interaction sites, ring geometry, interaction table with
-  provenance, stacking merge and hydrophobic clustering as filters). It
-  reproduces the legacy detection exactly (same interactions, order, atoms,
-  distances and angles on the 374 test pairs and the docking poses, for seven
-  profile / merge / threshold variants: `parity_unit_tests --full`). The IFP
-  ensemble mode (and so `IChem IFP protein ligand`) uses it, with output files
-  identical to the legacy detection; the other tools still use the legacy
-  detection.
+- New `ICPharm` module: pharmacophores (type, member atoms, point,
+  directions such as donor hydrogens and ring normals) perceived for each
+  conformation by pharmacophore rules (one definition of one type; each
+  partner has its own list of definitions), optionally restricted to a
+  region of atoms.
+- New `ICInteract` module: symmetric interaction detection between two
+  partner conformations (`PartnerFrame`): one rule per interaction family
+  (hydrophobic, stacking, H-bond, weak H-bond, ionic, pi-cation, metal) on
+  pharmacophore pairs, an interaction table with provenance, optional
+  filters (legacy hydrophobic selection, stacking merge, hydrophobic
+  clustering), and interface regions (frames restricted to the residues near
+  the other partner give the same interactions). The IFP is a view of the
+  table relative to the receptor. `legacy_compare_tests --full` compares it
+  with the legacy detection: no difference outside the deliberate changes
+  above, filters identical; `interact_unit_tests` checks the rules, the
+  partner symmetry and the interface regions. The other tools still use the
+  legacy detection.
 
 ## [IChem_5.3.14] - 2026-09-30
 

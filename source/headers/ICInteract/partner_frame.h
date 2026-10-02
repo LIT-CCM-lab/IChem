@@ -1,0 +1,91 @@
+#ifndef ICINTERACT_PARTNER_FRAME_H
+#define ICINTERACT_PARTNER_FRAME_H
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <span>
+#include <vector>
+
+#include "headers/ICCore/conformation.h"
+#include "headers/ICCore/sites.h"
+#include "headers/ICPharm/perception.h"
+#include "headers/ICPharm/pharmacophore.h"
+
+class NeighborSearch;
+
+namespace ICInteract
+{
+
+using ICPharm::PharmacophoreType;
+
+/**
+ * @brief One partner conformation prepared for detection: its pharmacophores
+ * and, for each pharmacophore type, the points of its pharmacophores and a
+ * KD-tree on them.
+ *
+ * A frame is immutable once built (the KD-trees are built on first use, in a
+ * thread-safe way): a receptor conformation paired with many ligand
+ * conformations is prepared once and shared by the threads.
+ */
+class PartnerFrame
+{
+public:
+    using Point = std::array<double, 3>;
+
+    /**
+     * @param region Non-zero for the atoms allowed as pharmacophore anchors
+     *        (see selectInterface); empty: every atom
+     */
+    PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
+                 const ICPharm::PerceptionRules& rules, std::span<const std::uint8_t> region = {});
+    ~PartnerFrame();
+
+    PartnerFrame(const PartnerFrame&) = delete;
+    PartnerFrame& operator=(const PartnerFrame&) = delete;
+
+    const ICCore::SiteIndex&         sites()          const { return *sites_; }
+    const ICCore::Topology&          topology()       const { return sites_->topology(); }
+    const ICCore::Conformation&      conformation()   const { return *conformation_; }
+    const ICPharm::PharmacophoreSet& pharmacophores() const { return pharmacophores_; }
+
+    /** @brief Points of the pharmacophores of a type, in PharmacophoreSet::ofType order */
+    const std::vector<Point>& points(PharmacophoreType type) const { return points_[slot(type)]; }
+
+    /** @brief KD-tree on points(type) */
+    const NeighborSearch& search(PharmacophoreType type) const;
+
+private:
+    static std::size_t slot(PharmacophoreType type) { return static_cast<std::size_t>(type); }
+
+    const ICCore::SiteIndex*    sites_;
+    const ICCore::Conformation* conformation_;
+    ICPharm::PharmacophoreSet   pharmacophores_;
+    std::array<std::vector<Point>, ICPharm::NUM_PHARMACOPHORE_TYPES> points_;
+
+    mutable std::array<std::once_flag, ICPharm::NUM_PHARMACOPHORE_TYPES> built_;
+    mutable std::array<std::unique_ptr<NeighborSearch>, ICPharm::NUM_PHARMACOPHORE_TYPES> search_;
+};
+
+/** @brief Atoms of each partner of a pair taking part in its interface */
+struct InterfaceRegions
+{
+    std::vector<std::uint8_t> a;
+    std::vector<std::uint8_t> b;
+};
+
+/**
+ * @brief Heavy atoms of each partner closer than `cutoff` to a heavy atom of
+ * the other one, expanded to their whole residues.
+ *
+ * With a cutoff of DetectionPipeline::interfaceCutoff(), frames restricted to
+ * these regions give the same interactions as the whole partners.
+ */
+InterfaceRegions selectInterface(const ICCore::SiteIndex& a, const ICCore::Conformation& conformationA,
+                                 const ICCore::SiteIndex& b, const ICCore::Conformation& conformationB,
+                                 double cutoff);
+
+}
+
+#endif // ICINTERACT_PARTNER_FRAME_H

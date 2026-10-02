@@ -1,0 +1,87 @@
+#include "headers/ICInteract/partner_frame.h"
+
+#include "headers/ICCalcs/neighborsearch.hpp"
+
+namespace ICInteract
+{
+
+using ICCore::AtomIndex;
+using ICCore::Feature;
+
+PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
+                           const ICPharm::PerceptionRules& rules, std::span<const std::uint8_t> region)
+    : sites_(&sites), conformation_(&conformation), pharmacophores_(rules.perceive(sites, conformation, region))
+{
+    for (std::size_t t = 0; t < ICPharm::NUM_PHARMACOPHORE_TYPES; ++t)
+    {
+        const auto ofType = pharmacophores_.ofType(static_cast<PharmacophoreType>(t));
+        points_[t].reserve(ofType.size());
+        for (const ICPharm::PharmacophoreIndex p : ofType)
+        {
+            const ICCore::Vec3 point = pharmacophores_.point(p);
+            points_[t].push_back({point.x, point.y, point.z});
+        }
+    }
+}
+
+PartnerFrame::~PartnerFrame() = default;
+
+const NeighborSearch& PartnerFrame::search(PharmacophoreType type) const
+{
+    const std::size_t t = slot(type);
+    std::call_once(built_[t], [&]() {
+        search_[t] = std::make_unique<NeighborSearch>();
+        search_[t]->build(points_[t]);
+    });
+    return *search_[t];
+}
+
+namespace
+{
+
+/** @brief Heavy atoms of a conformation, and their points */
+void heavyAtoms(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
+                std::vector<AtomIndex>& atoms, std::vector<std::array<double, 3>>& points)
+{
+    for (AtomIndex a = 0; a < sites.topology().numAtoms(); ++a)
+    {
+        if (sites.features(a).has(Feature::HYDROGEN)) continue;
+        atoms.push_back(a);
+        const ICCore::Vec3 p = conformation.position(a);
+        points.push_back({p.x, p.y, p.z});
+    }
+}
+
+/** @brief Every atom of the residues of the marked atoms */
+std::vector<std::uint8_t> wholeResidues(const ICCore::Topology& topology, const std::vector<AtomIndex>& atoms)
+{
+    std::vector<std::uint8_t> residues(topology.numResidues(), 0);
+    for (const AtomIndex a : atoms) residues[topology.atomResidue(a)] = 1;
+    std::vector<std::uint8_t> region(topology.numAtoms(), 0);
+    for (AtomIndex a = 0; a < topology.numAtoms(); ++a) region[a] = residues[topology.atomResidue(a)];
+    return region;
+}
+
+}
+
+InterfaceRegions selectInterface(const ICCore::SiteIndex& a, const ICCore::Conformation& conformationA,
+                                 const ICCore::SiteIndex& b, const ICCore::Conformation& conformationB,
+                                 double cutoff)
+{
+    std::vector<AtomIndex> atomsA, atomsB;
+    std::vector<std::array<double, 3>> pointsA, pointsB;
+    heavyAtoms(a, conformationA, atomsA, pointsA);
+    heavyAtoms(b, conformationB, atomsB, pointsB);
+
+    NeighborSearch search;
+    search.build(pointsA);
+    std::vector<AtomIndex> contactA, contactB;
+    for (const NeighborSearch::Contact& c : search.query(pointsB, cutoff))
+    {
+        contactA.push_back(atomsA[static_cast<std::size_t>(c.protein_idx)]);
+        contactB.push_back(atomsB[static_cast<std::size_t>(c.ligand_idx)]);
+    }
+    return {wholeResidues(a.topology(), contactA), wholeResidues(b.topology(), contactB)};
+}
+
+}

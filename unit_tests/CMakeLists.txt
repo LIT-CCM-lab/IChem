@@ -93,22 +93,42 @@ add_test(
     COMMAND ifp_ensemble_tests
 )
 
-# ICInteract/parity_test.cpp: native interaction detection vs the legacy one
-add_executable(parity_unit_tests
-    ICInteract/parity_test.cpp
+# ICInteract/legacy_compare_test.cpp: native interaction detection vs the legacy one
+add_executable(legacy_compare_tests
+    ICInteract/legacy_compare_test.cpp
 )
 
-target_link_libraries(parity_unit_tests
+target_link_libraries(legacy_compare_tests
     PRIVATE
         ichem_core
 )
 
-target_compile_definitions(parity_unit_tests
+target_compile_definitions(legacy_compare_tests
     PRIVATE
         ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
 )
 
 add_test(
-    NAME ICInteract_parity
-    COMMAND parity_unit_tests
+    NAME ICInteract_legacy_compare
+    COMMAND legacy_compare_tests
+)
+
+# ICInteract/rules_test.cpp: interaction rules, partner symmetry, interface regions
+add_executable(interact_unit_tests
+    ICInteract/rules_test.cpp
+)
+
+target_link_libraries(interact_unit_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(interact_unit_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICInteract_rules
+    COMMAND interact_unit_tests
 )
