@@ -53,6 +53,26 @@ add_test(
     COMMAND core_unit_tests
 )
 
+# ICPharm/pharm_test.cpp: pharmacophore perception, on test/dataset files
+add_executable(pharm_unit_tests
+    ICPharm/pharm_test.cpp
+)
+
+target_link_libraries(pharm_unit_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(pharm_unit_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICPharm_unit
+    COMMAND pharm_unit_tests
+)
+
 # ICTools/ifp_ensemble_test.cpp: IFP ensemble mode (-r / -l) on test/dataset files
 add_executable(ifp_ensemble_tests
     ICTools/ifp_ensemble_test.cpp

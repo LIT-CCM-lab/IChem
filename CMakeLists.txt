@@ -143,6 +143,11 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/sites.cpp
     source/sources/ICCore/site_geometry.cpp
 
+    # Pharmacophores of ICCore conformations (IChem 6 migration)
+    source/sources/ICPharm/pharmacophore.cpp
+    source/sources/ICPharm/perception.cpp
+    source/sources/ICPharm/rules.cpp
+
     # Native interaction detection on ICCore (IChem 6 migration)
     source/sources/ICInteract/geometry.cpp
     source/sources/ICInteract/table.cpp
