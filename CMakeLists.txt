@@ -144,6 +144,7 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/site_geometry.cpp
 
     # Native interaction detection on ICCore (IChem 6 migration)
+    source/sources/ICInteract/geometry.cpp
     source/sources/ICInteract/table.cpp
     source/sources/ICInteract/detector.cpp
 
