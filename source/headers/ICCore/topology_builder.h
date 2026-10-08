@@ -39,6 +39,9 @@ public:
     AtomIndex    addAtom(AtomInput atom);
     BondIndex    addBond(AtomIndex atom1, AtomIndex atom2, BondOrder order);
 
+    /** @brief The atoms added from now on form a new molecule (see Topology::numMolecules) */
+    void startMolecule();
+
     std::size_t numAtoms()    const;
     std::size_t numResidues() const;
     std::size_t numChains()   const;

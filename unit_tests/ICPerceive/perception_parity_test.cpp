@@ -1,6 +1,7 @@
 // Native perception of MOL2 files (ICIO reader + ICPerceive perceivers)
-// against ICMole's, converted by the legacy bridge: same atom properties, as
-// ligand records and as receptor files.
+// against ICMole's, converted by the legacy bridge: same atom properties and
+// rings (same rings, order, atoms in order, aromaticity, residue), as ligand
+// records and as receptor files, with both aromaticity models.
 //
 // Usage: perception_parity_tests            a subset of the MOL2 files of test/
 //        perception_parity_tests --full     every MOL2 file of test/
@@ -28,12 +29,14 @@ namespace
 {
 
 int failures = 0;
-std::size_t records = 0, receptors = 0, atoms = 0;
+std::size_t records = 0, receptors = 0, atoms = 0, rings = 0;
+ICCore::PerceptionOptions perceptionOptions;
 
-// Atom properties perceived so far by the native pipeline (aromatic: also
-// set by the aromatic rings, compared with the ring perception)
+// Atom properties perceived by the native pipeline (all)
 constexpr std::uint32_t COMPARED_FLAGS =
-    static_cast<std::uint32_t>(AtomFlag::ACCEPTOR)
+    static_cast<std::uint32_t>(AtomFlag::AROMATIC) | static_cast<std::uint32_t>(AtomFlag::RING)
+  | static_cast<std::uint32_t>(AtomFlag::SUBSTITUENT) | static_cast<std::uint32_t>(AtomFlag::SCAFFOLD)
+  | static_cast<std::uint32_t>(AtomFlag::LINKER) | static_cast<std::uint32_t>(AtomFlag::ACCEPTOR)
   | static_cast<std::uint32_t>(AtomFlag::DONOR) | static_cast<std::uint32_t>(AtomFlag::CATION)
   | static_cast<std::uint32_t>(AtomFlag::ANION) | static_cast<std::uint32_t>(AtomFlag::HYDROPHOBIC)
   | static_cast<std::uint32_t>(AtomFlag::APOLAR) | static_cast<std::uint32_t>(AtomFlag::METAL_ACCEPTOR)
@@ -68,7 +71,22 @@ bool sameAnnotations(const ICCore::Topology& legacy, const ICCore::Topology& nat
         same = false;
     }
     atoms += legacy.numAtoms();
-    return same;
+
+    // Rings: same order, same atoms in the same order, aromaticity, residue
+    bool sameRings = legacy.numGroups() == native.numGroups();
+    for (ICCore::GroupIndex g = 0; sameRings && g < legacy.numGroups(); ++g)
+    {
+        const ICCore::AtomGroup& l = legacy.group(g);
+        const ICCore::AtomGroup& n = native.group(g);
+        sameRings = l.kind == n.kind && l.flags == n.flags && l.residue == n.residue && l.label == n.label
+                 && std::ranges::equal(legacy.groupAtoms(g), native.groupAtoms(g));
+        if (!sameRings)
+            std::cerr << "RINGS " << where << ": ring " << g << " differs\n";
+    }
+    if (legacy.numGroups() != native.numGroups())
+        std::cerr << "RINGS " << where << ": " << legacy.numGroups() << " legacy, " << native.numGroups() << " native\n";
+    rings += legacy.numGroups();
+    return same && sameRings;
 }
 
 void compareLigandRecords(const std::string& path, const std::shared_ptr<const ICCore::PerceptionPipeline>& pipeline)
@@ -82,7 +100,7 @@ void compareLigandRecords(const std::string& path, const std::shared_ptr<const I
     }
     catch (...) { return; }  // malformed: checked by mol2_parity_tests
 
-    ICIO::Mol2Source source(path, pipeline);
+    ICIO::Mol2Source source(path, pipeline, perceptionOptions);
     ICCore::Record record;
     while (source.next(record)) { native.push_back(std::move(record)); record = ICCore::Record{}; }
 
@@ -111,7 +129,7 @@ void compareReceptor(const std::string& path, const std::shared_ptr<const ICCore
     }
     catch (...) { return; }
 
-    const ICCore::Record native = ICIO::readMol2Receptor(path, pipeline.get());
+    const ICCore::Record native = ICIO::readMol2Receptor(path, pipeline.get(), perceptionOptions);
     if (!sameAnnotations(*legacy.topology, *native.topology, path + " (receptor)")) ++failures;
     ++receptors;
 }
@@ -142,10 +160,18 @@ int main(int argc, char** argv)
 
     try
     {
-        for (const fs::path& f : files)
+        // Both aromaticity models (--oldAro: ring bond count)
+        for (const bool bondCount : {false, true})
         {
-            compareLigandRecords(f.string(), pipeline);
-            compareReceptor(f.string(), pipeline);
+            ICMole::Molecule::setAromaticityMode(bondCount ? ICMole::AromaticityMode::BOND_COUNT
+                                                           : ICMole::AromaticityMode::SP2_PLANAR);
+            perceptionOptions.aromaticity = bondCount ? ICCore::AromaticityModel::BOND_COUNT
+                                                      : ICCore::AromaticityModel::SP2_PLANAR;
+            for (const fs::path& f : files)
+            {
+                compareLigandRecords(f.string(), pipeline);
+                compareReceptor(f.string(), pipeline);
+            }
         }
     }
     catch (ICMole::MoleExcept& e)
@@ -154,8 +180,8 @@ int main(int argc, char** argv)
         ++failures;
     }
 
-    std::cout << files.size() << " files: " << records << " records, " << receptors << " receptors, "
-              << atoms << " atoms compared" << std::endl;
+    std::cout << files.size() << " files, 2 aromaticity models: " << records << " records, " << receptors
+              << " receptors, " << atoms << " atoms, " << rings << " rings compared" << std::endl;
     if (failures != 0)
     {
         std::cerr << "[FAILED] " << failures << " difference(s)" << std::endl;

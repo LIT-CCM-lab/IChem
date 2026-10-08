@@ -206,6 +206,8 @@ std::uint64_t Topology::computeIdentityHash() const
         h.value(res.chain);
     }
     for (const std::string& chain : chainNames_) h.text(chain);
+    h.value(static_cast<std::uint64_t>(numMolecules()));
+    for (const AtomIndex start : moleculeStart_) h.value(start);
     for (const Bond& bd : canonicalBonds())
     {
         h.value(bd.atom1);
@@ -234,6 +236,7 @@ bool Topology::sameIdentity(const Topology& other) const
         && formalCharge_  == other.formalCharge_
         && atomResidue_   == other.atomResidue_
         && chainNames_    == other.chainNames_
+        && moleculeStart_ == other.moleculeStart_
         && std::equal(residues_.begin(), residues_.end(),
                       other.residues_.begin(), other.residues_.end(), sameResidue)
         && std::ranges::equal(canonicalBonds(), other.canonicalBonds(), sameBond);
@@ -381,6 +384,11 @@ BondIndex TopologyBuilder::addBond(AtomIndex atom1, AtomIndex atom2, BondOrder o
     return toIndex(topology_->bonds_.size() - 1);
 }
 
+void TopologyBuilder::startMolecule()
+{
+    topology_->moleculeStart_.push_back(static_cast<AtomIndex>(topology_->numAtoms()));
+}
+
 void TopologyBuilder::setAtomFlags(AtomIndex atom, AtomFlags flags)
 {
     if (atom >= numAtoms())
@@ -413,6 +421,7 @@ std::shared_ptr<const Topology> TopologyBuilder::build(const PerceptionPipeline&
 
     std::unique_ptr<Topology> topology = std::move(topology_);
     topology_.reset(new Topology());
+    if (topology->moleculeStart_.empty()) topology->moleculeStart_.push_back(0);
 
     topology->buildIndexes();
     topology->buildGroupIndex();

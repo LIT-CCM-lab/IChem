@@ -399,6 +399,7 @@ ICCore::Record buildRecord(std::span<const Mol2Molecule> molecules, ICCore::Conf
     for (std::size_t m = 0; m < molecules.size(); ++m)
     {
         offsets.push_back(a);
+        builder.startMolecule();
         ICCore::ResidueIndex placeholder = ICCore::NO_INDEX;
         for (const Mol2Molecule::Atom& atom : molecules[m].atoms)
         {

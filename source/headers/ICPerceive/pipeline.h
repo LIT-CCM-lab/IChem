@@ -3,6 +3,7 @@
 
 #include <memory>
 
+#include "headers/ICCore/diagnostics.h"
 #include "headers/ICCore/perception.h"
 
 /**
@@ -13,8 +14,8 @@
 namespace ICPerceive
 {
 
-/** @brief MOL2 perception: atom typing */
-std::shared_ptr<const ICCore::PerceptionPipeline> mol2Pipeline();
+/** @brief MOL2 perception: atom typing, rings and aromaticity */
+std::shared_ptr<const ICCore::PerceptionPipeline> mol2Pipeline(ICCore::Diagnostics* diagnostics = nullptr);
 
 }
 

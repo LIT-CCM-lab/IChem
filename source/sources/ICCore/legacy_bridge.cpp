@@ -134,6 +134,8 @@ Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
     Conformation conformation(numAtoms, std::move(info));
     atoms.reserve(numAtoms);
     for (const ICMole::Molecule* molecule : molecules)
+    {
+    builder.startMolecule();
     for (auto itA = molecule->firstAtom(); itA != molecule->lastAtom(); ++itA)
     {
         const ICMole::Atom& atm = **itA;
@@ -151,6 +153,7 @@ Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
         if (prepared.atomTypes || prepared.rings) builder.setAtomFlags(a, flagsFromLegacy(atm.props));
         conformation.setPosition(a, {atm.fixpos.x, atm.fixpos.y, atm.fixpos.z});
         atoms.emplace(&atm, a);
+    }
     }
 
     for (const ICMole::Molecule* molecule : molecules)

@@ -138,10 +138,23 @@ public:
 
     const std::vector<PerceptionStep>& perceptionLog() const { return perceptionLog_; }
 
+    //////////////////////////////// MOLECULES /////////////////////////////////
+    /**
+     * @brief Molecules the topology was read from (e.g. the records of a
+     * receptor file): contiguous atom ranges, in atom order. Perception steps
+     * working per molecule (rings) use them. One molecule by default.
+     */
+    std::size_t numMolecules() const { return moleculeStart_.size(); }
+    AtomIndex   moleculeBegin(std::size_t m) const { return moleculeStart_[m]; }
+    AtomIndex   moleculeEnd(std::size_t m) const
+    {
+        return m + 1 < moleculeStart_.size() ? moleculeStart_[m + 1] : static_cast<AtomIndex>(numAtoms());
+    }
+
     ///////////////////////////////// IDENTITY /////////////////////////////////
     /**
      * @brief Hash of the input description: atoms (order, element, name,
-     * type, serial, charges, residue), residues, chains and bonds.
+     * type, serial, charges, residue), residues, chains, bonds and molecules.
      *
      * Perceived annotations are not part of the identity: they derive from it
      * (and from the reference conformation, which is frozen).
@@ -186,6 +199,7 @@ private:
     std::vector<Residue>      residues_;
     std::vector<std::string>  chainNames_;
 
+    std::vector<AtomIndex>      moleculeStart_;
     std::vector<AtomGroup>      groups_;
     IndexTable                  groupAtoms_;
     std::vector<PerceptionStep> perceptionLog_;
