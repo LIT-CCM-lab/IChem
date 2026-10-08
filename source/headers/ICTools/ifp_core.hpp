@@ -4,12 +4,17 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
+#include "headers/ICCore/diagnostics.h"
 #include "headers/ICCore/entity.h"
+#include "headers/ICCore/perception.h"
 #include "headers/ICCore/sites.h"
+#include "headers/ICCore/sources.h"
 #include "headers/ICInteract/pipeline.h"
 #include "headers/ICMole/fingerprint.h"
 #include "headers/ICPharm/perception.h"
@@ -46,14 +51,49 @@ struct Layout {
     std::string definition;
 };
 
+/** @brief Warnings of the readers on stderr, each one once */
+class StderrDiagnostics final : public ICCore::Diagnostics {
+public:
+    void warning(std::string_view origin, const std::string& message) override;
+private:
+    std::set<std::string> printed_;
+};
+
+/**
+ * @brief Reader of the IFP inputs: MOL2 files natively (ICIO reader and
+ * ICPerceive perception: atom typing, rings and aromaticity of the global
+ * --oldAro setting, residue classes), other formats by ICMole
+ */
+class InputReader {
+public:
+    InputReader();
+    ~InputReader();
+
+    /**
+     * @brief Every record of a receptor file as one record
+     * @throw MoleExcept 9020102 when the file has no atom
+     */
+    ICCore::Record receptor(const std::string& path) const;
+
+    /** @brief The records of a ligand file, one conformation each */
+    std::unique_ptr<ICCore::RecordSource> ligands(const std::string& path) const;
+
+private:
+    std::unique_ptr<StderrDiagnostics>                diagnostics_;
+    std::shared_ptr<const ICCore::PerceptionPipeline> pipeline_;
+    ICCore::PerceptionOptions                         options_;
+};
+
 /** @brief Receptor files, one structure each, merged by topology into entities */
-void loadReceptors(const std::vector<std::string>& files,
+void loadReceptors(const InputReader& reader,
+                   const std::vector<std::string>& files,
                    ICCore::EntityRegistry& registry,
                    std::vector<ReceptorEntity>& receptors,
                    std::vector<ICCore::ConformationRef>& refs);
 
 /** @brief Ligand files, one conformation per record, merged by topology into entities */
-void loadLigands(const std::vector<std::string>& files,
+void loadLigands(const InputReader& reader,
+                 const std::vector<std::string>& files,
                  ICCore::EntityRegistry& registry,
                  std::vector<LigandEntity>& ligands,
                  std::vector<ICCore::ConformationRef>& refs);
@@ -133,6 +173,7 @@ public:
     std::vector<LigandIFP> fingerprints(const std::string& ligandFile) const;
 
 private:
+    InputReader                               reader_;
     ICCore::EntityRegistry                    registry_;
     std::vector<ReceptorEntity>               receptors_;
     Layout                                    layout_;

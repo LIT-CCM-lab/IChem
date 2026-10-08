@@ -97,9 +97,6 @@ struct IFPEntry {
 // Parse CLI options into IFPOptions
 IFPOptions parseIFPOptions(const OptionMap& optionsValues);
 
-// Apply solvent/cofactor residue rules
-void configureResidueRules(const IFPOptions& options);
-
 // Fingerprints of every ligand record of a file against a receptor file
 // (Tanimoto forms and API; implemented in ifp_core.cpp)
 std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions&  options);

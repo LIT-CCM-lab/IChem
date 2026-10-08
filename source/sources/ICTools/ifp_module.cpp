@@ -112,7 +112,6 @@ void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_V
     try {
         Residu::loadRules();
         Molecule::loadRules();
-        configureResidueRules(options);
 
         if (ensemble) {
             const EnsembleInputs inputs = isEnsembleForm(Input_Values)

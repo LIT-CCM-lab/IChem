@@ -266,8 +266,9 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     std::vector<ICCore::ConformationRef> receptorRefs;
     std::vector<ICCore::ConformationRef> ligandRefs;
 
-    loadReceptors(inputs.receptorFiles, registry, receptors, receptorRefs);
-    loadLigands(inputs.ligandFiles, registry, ligands, ligandRefs);
+    const InputReader reader;
+    loadReceptors(reader, inputs.receptorFiles, registry, receptors, receptorRefs);
+    loadLigands(reader, inputs.ligandFiles, registry, ligands, ligandRefs);
 
     if (options.pairing == Pairing::PAIRED && receptorRefs.size() != ligandRefs.size()) {
         throw MoleExcept(9020107, "IChem::IFP",

@@ -73,6 +73,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     one residue), e.g. the pyrroles of a heme joined by the porphyrin ring;
   - interactions are listed by kind, then in (ligand, receptor) atom order.
 
+- The IFP reads MOL2 files natively (same atoms, residues, atom properties,
+  rings and residue classes as before, checked on the 1271 MOL2 files of
+  `test/`): ICMole is no longer used on the IFP path for MOL2 inputs. Reader
+  warnings go to stderr, each one once (`WARNING|IFP: ...`); the residue
+  notice `|ERROR NO DATA FOUND FOR : ...` no longer appears on stdout.
+
+### Fixed
+
+- IFP of receptor files with several MOL2 records: the residues of a record
+  whose number in the record was also used in a previous record were left
+  out of the fingerprint (with their interactions). E.g. 2rh1 + 1eou
+  proteins in one receptor file, 1eou ligand: 442 IFP residues and no bit
+  set before, 700 residues and 6 bits now.
+- Python API: a call with `includeSolvent` or `includeCofactor` set kept
+  waters / cofactors in the fingerprints of the following calls.
+
 ### Internal
 
 - New `ICCore` module, first step of the IChem 6 molecular model: an
@@ -100,6 +116,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   above, filters identical; `interact_unit_tests` checks the rules, the
   partner symmetry and the interface regions. The other tools still use the
   legacy detection.
+- IFP entry points share one calculator (`ifp_core`): ensemble mode,
+  Tanimoto forms and Python API.
+- New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
+  reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
+  1271 MOL2 files of `test/`.
+- New `ICPerceive` module: perceivers of the ICCore perception pipeline,
+  ports of ICMole's MOL2 atom typing, ring perception and aromaticity, and
+  residue classes (HETLIST); `perception_parity_tests --full` compares them
+  on the same files (11.4 million atoms, 149232 rings, 733716 residues, both
+  aromaticity models). ICCore topologies keep the records they were read from
+  and mark the placeholder residue of atoms without residue.
 
 ## [IChem_5.3.14] - 2026-09-30
 

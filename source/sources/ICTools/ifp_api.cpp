@@ -195,7 +195,6 @@ static std::vector<IFPAPI::LigandInteractions> computeInteractionsForLigandFile(
     // Rules
     Residu::loadRules();
     Molecule::loadRules();
-    configureResidueRules(options);
 
     const ReceptorFile receptor(proteinFile, options);
 
@@ -255,7 +254,6 @@ std::vector<LigandFingerprint> compute_ifp_fingerprints(const std::string& prote
 
         Residu::loadRules();
         Molecule::loadRules();
-        configureResidueRules(options);
 
         auto entries = computeIFPsFromFiles(protein_file, ligand_file, options);
         return buildLigandFingerprints(entries);
@@ -278,7 +276,6 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
 
         Residu::loadRules();
         Molecule::loadRules();
-        configureResidueRules(options);
 
         // One protein, two ligand files
         std::vector<IFPEntry> dockedEntries = computeIFPsFromFiles(protein_file, ligand_file, options);
@@ -338,7 +335,6 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
 
         Residu::loadRules();
         Molecule::loadRules();
-        configureResidueRules(options);
 
         std::vector<IFPEntry> dockedEntries =
             computeIFPsFromFiles(protein1_file, ligand1_file, options);

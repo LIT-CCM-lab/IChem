@@ -9,7 +9,10 @@
 #include "headers/ICCore/legacy_bridge.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/residu.h"
+#include "headers/ICIO/mol2_source.h"
+#include "headers/ICMole/molecule.h"
 #include "headers/ICPars/molereader.h"
+#include "headers/ICPerceive/pipeline.h"
 
 using namespace std;
 using namespace ICMole;
@@ -84,34 +87,77 @@ ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
 
 }
 
-void loadReceptors(const std::vector<std::string>& files,
+////////////////////////////////////////////////////////////////////////////////
+/////////////////////////////////// INPUTS /////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+void StderrDiagnostics::warning(std::string_view origin, const std::string& message) {
+    std::string line = "WARNING|IFP: ";
+    line.append(origin).append(": ").append(message);
+    if (printed_.insert(line).second) cerr << line << endl;
+}
+
+namespace {
+
+// MOL2 file by its extension, as MoleReader::loadNewFile decides
+bool isMol2(const std::string& path) {
+    if (path.length() < 4) return false;
+    const std::string extension = path.substr(path.length() - 4);
+    return extension == "mol2" || extension == "MOL2";
+}
+
+// Receptor file read by ICMole (formats other than MOL2): no perception
+ICCore::Record legacyReceptor(const std::string& path) {
+    Complex complex;
+    MoleReader reader;
+    reader.loadNewFile(path);
+    reader.loadInComplex(complex, MoleType::PROTEIN);
+    if (complex.getMole(MoleType::PROTEIN) == nullptr) {
+        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
+    }
+    const std::vector<const Molecule*> molecules(complex.firstMole(), complex.lastMole());
+    ICCore::LegacyPreparation prepared;
+    prepared.atomTypes    = false;
+    prepared.residueTypes = false;
+    prepared.rings        = false;
+    return ICCore::recordFromLegacy(molecules, {path, 0, molecules.front()->getName()}, prepared);
+}
+
+}
+
+InputReader::InputReader()
+    : diagnostics_(std::make_unique<StderrDiagnostics>()),
+      pipeline_(ICPerceive::mol2Pipeline(diagnostics_.get())) {
+    // --oldAro is a global option of the command line (and of the API calls)
+    options_.aromaticity = Molecule::getAromaticityMode() == AromaticityMode::BOND_COUNT
+                         ? ICCore::AromaticityModel::BOND_COUNT : ICCore::AromaticityModel::SP2_PLANAR;
+}
+
+InputReader::~InputReader() = default;
+
+ICCore::Record InputReader::receptor(const std::string& path) const {
+    if (!isMol2(path)) return legacyReceptor(path);
+    ICCore::Record record = ICIO::readMol2Receptor(path, pipeline_.get(), options_, diagnostics_.get());
+    if (record.topology->numAtoms() == 0) {
+        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
+    }
+    return record;
+}
+
+std::unique_ptr<ICCore::RecordSource> InputReader::ligands(const std::string& path) const {
+    if (!isMol2(path)) return std::make_unique<ICCore::LegacyFileSource>(path, MoleType::LIGAND);
+    return std::make_unique<ICIO::Mol2Source>(path, pipeline_, options_, diagnostics_.get());
+}
+
+void loadReceptors(const InputReader& reader,
+                   const std::vector<std::string>& files,
                    ICCore::EntityRegistry& registry,
                    std::vector<ReceptorEntity>& receptors,
                    std::vector<ICCore::ConformationRef>& refs) {
 
     for (const std::string& file : files) {
-        // Every record of the file is part of the receptor, as in the
-        // protein + ligand mode
-        auto complex = std::make_unique<Complex>();
-        MoleReader reader;
-        reader.loadNewFile(file);
-        const bool isMOL2 = reader.get_format_file() == FileFormat::MOL2;
-        reader.loadInComplex(*complex, MoleType::PROTEIN);
-
-        if (complex->getMole(MoleType::PROTEIN) == nullptr) {
-            throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + file);
-        }
-
-        std::vector<Molecule*> molecules(complex->firstMole(), complex->lastMole());
-        const std::vector<const Molecule*> constMolecules(molecules.begin(), molecules.end());
-
-        ICCore::LegacyPreparation prepared;
-        prepared.atomTypes    = isMOL2;
-        prepared.residueTypes = isMOL2;
-        prepared.rings        = isMOL2;
-
-        ICCore::Record record = ICCore::recordFromLegacy(
-            constMolecules, {file, 0, molecules.front()->getName()}, prepared);
+        // Every record of the file is part of the receptor
+        ICCore::Record record = reader.receptor(file);
         const std::shared_ptr<const ICCore::Topology> topology = record.topology;
         const ICCore::ConformationRef ref =
             registry.add(topology, std::move(record.conformation), ICCore::EntityRole::RECEPTOR);
@@ -125,21 +171,21 @@ void loadReceptors(const std::vector<std::string>& files,
         ReceptorEntity receptor;
         receptor.entity = ref.entity;
         receptor.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
-
         receptors.push_back(std::move(receptor));
     }
 }
 
-void loadLigands(const std::vector<std::string>& files,
+void loadLigands(const InputReader& reader,
+                 const std::vector<std::string>& files,
                  ICCore::EntityRegistry& registry,
                  std::vector<LigandEntity>& ligands,
                  std::vector<ICCore::ConformationRef>& refs) {
 
     for (const std::string& file : files) {
-        ICCore::LegacyFileSource source(file, MoleType::LIGAND);
+        const std::unique_ptr<ICCore::RecordSource> source = reader.ligands(file);
         ICCore::Record record;
 
-        while (source.next(record)) {
+        while (source->next(record)) {
             const std::shared_ptr<const ICCore::Topology> topology = record.topology;
             const std::size_t recordIndex = record.conformation.info().record;
             const ICCore::ConformationRef ref =
@@ -302,7 +348,7 @@ IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInterac
 ReceptorFile::ReceptorFile(const std::string& path, const IFPOptions& options)
     : calculator_(options) {
     std::vector<ICCore::ConformationRef> refs;
-    loadReceptors({path}, registry_, receptors_, refs);
+    loadReceptors(reader_, {path}, registry_, receptors_, refs);
     layout_ = buildLayout(receptors_, options);
     frame_  = calculator_.receptorFrame(*receptors_.front().sites,
                                         registry_.entity(receptors_.front().entity).conformation(0));
@@ -316,9 +362,9 @@ const ICCore::Topology& ReceptorFile::topology() const {
 
 std::vector<LigandIFP> ReceptorFile::fingerprints(const std::string& ligandFile) const {
     std::vector<LigandIFP> ligands;
-    ICCore::LegacyFileSource source(ligandFile, MoleType::LIGAND);
+    const std::unique_ptr<ICCore::RecordSource> source = reader_.ligands(ligandFile);
     ICCore::Record record;
-    while (source.next(record)) {
+    while (source->next(record)) {
         const ICCore::SiteIndex sites(*record.topology);
         LigandIFP ligand;
         ligand.name     = record.conformation.info().name;

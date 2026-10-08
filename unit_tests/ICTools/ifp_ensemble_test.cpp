@@ -81,7 +81,6 @@ void testParseInputs()
 void testEnsemble(const fs::path& directory)
 {
     const IFPOptions options = parseIFPOptions({{"--all", {"TRUE"}}});
-    configureResidueRules(options);
 
     EnsembleInputs inputs;
     inputs.receptorFiles = {DATA + "protein.mol2", DATA + "protein.mol2"};

@@ -125,7 +125,8 @@ void ResidueClassifier::perceive(const ICCore::Conformation*, const ICCore::Perc
         }
         else if (diagnostics_ != nullptr && reported.insert(residue.name).second)
         {
-            diagnostics_->warning("residue classes", "residue " + residue.name + " is not in the dictionary (class unknown)");
+            diagnostics_->warning("residue classes", "residue " + residue.name + " " + std::to_string(residue.number) + "-"
+                                                     + top.chainName(residue.chain) + " is not in the dictionary (class unknown)");
         }
         out.setResidueClass(r, residueClass, ICCore::AnnotationSource::INPUT_NAME);
     }

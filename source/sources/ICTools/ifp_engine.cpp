@@ -372,15 +372,4 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     return options;
 }
 
-// Residue rules
-void configureResidueRules(const IFPOptions& options)
-{
-    if (options.includeSolvent) {
-        Residu::Rules[MoleType::PROTEIN][ResType::WATER] = MoleType::PROTEIN;
-    }
-    if (options.includeCofactor) {
-        Residu::Rules[MoleType::PROTEIN][ResType::COFACTOR] = MoleType::PROTEIN;
-    }
-}
-
 } // namespace IFPInternal
