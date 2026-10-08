@@ -119,6 +119,7 @@ struct IFPRow {
 struct IFPResult {
     std::vector<IFPRow> rows;
     ICMole::Fingerprint fp;
+    std::string         bits;  // fp as '0' / '1' characters (Fingerprint::toString)
 };
 
 /**

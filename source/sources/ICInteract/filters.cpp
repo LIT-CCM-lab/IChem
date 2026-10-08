@@ -118,19 +118,6 @@ InteractionTable LegacyHydrophobicSelection::apply(const InteractionTable& input
 namespace
 {
 
-/** @brief Fused system of each aromatic ring pharmacophore of a set (indexed by pharmacophore) */
-std::unordered_map<PharmacophoreIndex, std::size_t> ringSystems(const PharmacophoreSet& set)
-{
-    const auto rings = set.ofType(PharmacophoreType::AROMATIC_RING);
-    std::vector<std::span<const AtomIndex>> members;
-    for (const PharmacophoreIndex r : rings) members.push_back(set.members(r));
-    const std::vector<std::size_t> system = fusedSystems(members);
-
-    std::unordered_map<PharmacophoreIndex, std::size_t> systems;
-    for (std::size_t k = 0; k < rings.size(); ++k) systems.emplace(rings[k], system[k]);
-    return systems;
-}
-
 bool isStacking(InteractionKind kind)
 {
     return kind == InteractionKind::STACK_FACE_FACE || kind == InteractionKind::STACK_EDGE_FACE;
@@ -142,8 +129,8 @@ InteractionTable StackingMerge::apply(const InteractionTable& input, const Partn
 {
     const PharmacophoreSet& pa = a.pharmacophores();
     const PharmacophoreSet& pb = b.pharmacophores();
-    const auto systemsA = ringSystems(pa);
-    const auto systemsB = ringSystems(pb);
+    const auto systemsA = a.ringSystems();
+    const auto systemsB = b.ringSystems();
 
     // Stackings per (kind, A residue, A system, B residue, B system), in table order
     using GroupKey = std::tuple<InteractionKind, ResidueIndex, std::size_t, ResidueIndex, std::size_t>;
@@ -157,8 +144,8 @@ InteractionTable StackingMerge::apply(const InteractionTable& input, const Partn
         const Interaction it = input.get(i);
         if (it.a.kind != SiteKind::PHARMACOPHORE || it.b.kind != SiteKind::PHARMACOPHORE) continue;
 
-        const GroupKey key{it.kind, pa.residue(it.anchorA), systemsA.at(it.anchorA),
-                           pb.residue(it.anchorB), systemsB.at(it.anchorB)};
+        const GroupKey key{it.kind, pa.residue(it.anchorA), systemsA[it.anchorA],
+                           pb.residue(it.anchorB), systemsB[it.anchorB]};
         const auto [found, inserted] = groupIndex.emplace(key, groups.size());
         if (inserted) groups.emplace_back();
         groups[found->second].push_back(i);

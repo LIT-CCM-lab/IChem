@@ -56,6 +56,13 @@ public:
     /** @brief KD-tree on points(type) */
     const NeighborSearch& search(PharmacophoreType type) const;
 
+    /**
+     * @brief Fused ring system of each pharmacophore (rings sharing two atoms,
+     * transitively, over all the aromatic rings of the frame), NO_INDEX for
+     * the pharmacophores that are not rings. Computed on first use.
+     */
+    std::span<const std::uint32_t> ringSystems() const;
+
 private:
     static std::size_t slot(PharmacophoreType type) { return static_cast<std::size_t>(type); }
 
@@ -66,6 +73,8 @@ private:
 
     mutable std::array<std::once_flag, ICPharm::NUM_PHARMACOPHORE_TYPES> built_;
     mutable std::array<std::unique_ptr<NeighborSearch>, ICPharm::NUM_PHARMACOPHORE_TYPES> search_;
+    mutable std::once_flag              systemsBuilt_;
+    mutable std::vector<std::uint32_t>  ringSystems_;
 };
 
 /** @brief Atoms of each partner of a pair taking part in its interface */

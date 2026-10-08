@@ -101,7 +101,7 @@ PairResult formatPair(const IFPResult& result, const ICCore::Topology& receptor,
                       + (std::isnan(row.angle) ? std::string("/") : fixed(row.angle * 180 / M_PI, 2));
         formatted.rows.push_back(std::move(pairRow));
     }
-    formatted.bits = result.fp.toString();
+    formatted.bits = result.bits;
     return formatted;
 }
 

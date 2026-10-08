@@ -1,6 +1,7 @@
 #include "headers/ICInteract/partner_frame.h"
 
 #include "headers/ICCalcs/neighborsearch.hpp"
+#include "headers/ICInteract/geometry.h"
 
 namespace ICInteract
 {
@@ -34,6 +35,19 @@ const NeighborSearch& PartnerFrame::search(PharmacophoreType type) const
         search_[t]->build(points_[t]);
     });
     return *search_[t];
+}
+
+std::span<const std::uint32_t> PartnerFrame::ringSystems() const
+{
+    std::call_once(systemsBuilt_, [&]() {
+        ringSystems_.assign(pharmacophores_.size(), ICCore::NO_INDEX);
+        const auto rings = pharmacophores_.ofType(PharmacophoreType::AROMATIC_RING);
+        std::vector<std::span<const AtomIndex>> members;
+        for (const ICPharm::PharmacophoreIndex r : rings) members.push_back(pharmacophores_.members(r));
+        const std::vector<std::size_t> system = fusedSystems(members);
+        for (std::size_t k = 0; k < rings.size(); ++k) ringSystems_[rings[k]] = static_cast<std::uint32_t>(system[k]);
+    });
+    return ringSystems_;
 }
 
 namespace

@@ -312,7 +312,9 @@ IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInterac
     const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
 
     IFPResult result;
-    result.fp = Fingerprint(static_cast<unsigned int>(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue)));
+    const std::size_t size = layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue);
+    result.fp = Fingerprint(static_cast<unsigned int>(size));
+    result.bits.assign(size, '0');
 
     for (std::size_t row = 0; row < table.size(); ++row) {
         const ICInteract::Interaction it = table.get(row);
@@ -322,8 +324,9 @@ IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInterac
 
         const std::size_t position = receptor.layoutPosition[recPharm.residue(it.anchorA)];
         if (position != NO_POSITION) {
-            result.fp.bitOn(static_cast<unsigned int>(position * static_cast<std::size_t>(layout.bitsPerResidue)
-                                                      + static_cast<std::size_t>(bit)));
+            const std::size_t index = position * static_cast<std::size_t>(layout.bitsPerResidue) + static_cast<std::size_t>(bit);
+            result.fp.bitOn(static_cast<unsigned int>(index));
+            result.bits[index] = '1';
         }
 
         const auto receptorSide = ICInteract::siteAtoms(table, it.a, recPharm);
