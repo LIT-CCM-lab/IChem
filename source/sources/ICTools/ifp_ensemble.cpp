@@ -275,7 +275,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
                          + ") as ligand conformations (" + std::to_string(ligandRefs.size()) + ")");
     }
 
-    const Layout layout = buildLayout(receptors, options.bitMask);
+    const Layout layout = buildLayout(receptors, options);
 
     // Registry entity -> position in receptors / ligands
     std::unordered_map<std::size_t, std::size_t> receptorSlot;

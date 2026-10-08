@@ -5,6 +5,7 @@
 #include <map>
 #include <tuple>
 
+#include "headers/ICCore/chem_tables.h"
 #include "headers/ICCore/legacy_bridge.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/residu.h"
@@ -14,11 +15,6 @@ using namespace std;
 using namespace ICMole;
 
 namespace IFPInternal {
-
-ReceptorEntity::ReceptorEntity() = default;
-ReceptorEntity::ReceptorEntity(ReceptorEntity&&) noexcept = default;
-ReceptorEntity& ReceptorEntity::operator=(ReceptorEntity&&) noexcept = default;
-ReceptorEntity::~ReceptorEntity() = default;
 
 namespace {
 
@@ -130,18 +126,6 @@ void loadReceptors(const std::vector<std::string>& files,
         receptor.entity = ref.entity;
         receptor.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
 
-        // recordFromLegacy creates the residues of the molecules first, in order
-        ICCore::ResidueIndex r = 0;
-        for (const Molecule* mol : molecules)
-            for (auto itR = mol->firstResidu(); itR != mol->lastResidu(); ++itR, ++r) {
-                const ICCore::Residue& residue = topology->residue(r);
-                if (residue.name != (*itR)->getName() || residue.number != (*itR)->getFNum()) {
-                    throw MoleExcept(9020109, "IChem::IFP", "Residue order mismatch in " + file);
-                }
-                receptor.residueIndex.emplace(*itR, r);
-            }
-        receptor.layoutPosition.assign(topology->numResidues(), NO_POSITION);
-        receptor.complex = std::move(complex);
         receptors.push_back(std::move(receptor));
     }
 }
@@ -181,31 +165,69 @@ void loadLigands(const std::vector<std::string>& files,
     }
 }
 
-Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask) {
+namespace {
+
+// Residues of the IFP: amino acids, metals and nucleic acids of the receptor,
+// waters and cofactors unless --solvent / --cofactor (ICMole Residu::Rules)
+bool layoutClass(ICCore::ResidueClass residueClass, const IFPOptions& options) {
+    switch (residueClass) {
+        case ICCore::ResidueClass::STANDARD_AMINO_ACID:
+        case ICCore::ResidueClass::MODIFIED_AMINO_ACID:
+        case ICCore::ResidueClass::METAL:
+        case ICCore::ResidueClass::NUCLEIC:  return true;
+        case ICCore::ResidueClass::WATER:    return options.includeSolvent;
+        case ICCore::ResidueClass::COFACTOR: return options.includeCofactor;
+        default:                             return false;
+    }
+}
+
+// "|A  F123": chain, padding to the residue width, one-letter code (standard
+// amino acids) or name, number (ICMole ifpResidueLabel)
+std::string residueLabel(const ICCore::Topology& topology, ICCore::ResidueIndex r, short bitsPerResidue) {
+    const ICCore::Residue& residue = topology.residue(r);
+    std::string name = residue.name;
+    if (residue.residueClass == ICCore::ResidueClass::STANDARD_AMINO_ACID)
+        for (const ICCore::AminoAcidEntry& aa : ICCore::AMINO_ACIDS)
+            if (aa.name == residue.name) {
+                name = std::string(aa.code);
+                break;
+            }
+    const std::string core = name + std::to_string(residue.number);
+
+    std::string label = "|" + topology.chainName(residue.chain);
+    for (int k = 0; k < bitsPerResidue - static_cast<int>(core.length()) - 2; ++k) label += " ";
+    return label + core;
+}
+
+}
+
+Layout buildLayout(std::vector<ReceptorEntity>& receptors, const IFPOptions& options) {
     Layout layout;
-    layout.bitsPerResidue = ifpBitsPerResidue(bitMask);
+    layout.bitsPerResidue = ifpBitsPerResidue(options.bitMask);
 
     using ResidueKey = std::tuple<std::string, int, std::string, std::size_t>;
     std::map<ResidueKey, std::size_t> positions;
 
     for (ReceptorEntity& receptor : receptors) {
+        const ICCore::Topology& topology = receptor.sites->topology();
+        receptor.layoutPosition.assign(topology.numResidues(), NO_POSITION);
         std::map<std::tuple<std::string, int, std::string>, std::size_t> occurrences;
 
-        for (const Residu* res : ifpResidues(*receptor.complex)) {
-            const auto id = std::make_tuple(res->getChainName(), res->getFNum(), res->getName());
-            const ResidueKey key = std::tuple_cat(id, std::make_tuple(occurrences[id]++));
+        for (ICCore::ResidueIndex r = 0; r < topology.numResidues(); ++r) {
+            const ICCore::Residue& residue = topology.residue(r);
+            if (residue.placeholder || !layoutClass(residue.residueClass, options)) continue;
 
+            const auto id = std::make_tuple(topology.chainName(residue.chain), static_cast<int>(residue.number), residue.name);
+            const ResidueKey key = std::tuple_cat(id, std::make_tuple(occurrences[id]++));
             const auto [it, inserted] = positions.emplace(key, positions.size());
-            if (inserted) layout.definition += ifpResidueLabel(*res, layout.bitsPerResidue);
-            receptor.layoutPosition[receptor.residueIndex.at(res)] = it->second;
+            if (inserted) layout.definition += residueLabel(topology, r, layout.bitsPerResidue);
+            receptor.layoutPosition[r] = it->second;
         }
     }
 
     layout.numResidues = positions.size();
     return layout;
 }
-
-
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -281,7 +303,7 @@ ReceptorFile::ReceptorFile(const std::string& path, const IFPOptions& options)
     : calculator_(options) {
     std::vector<ICCore::ConformationRef> refs;
     loadReceptors({path}, registry_, receptors_, refs);
-    layout_ = buildLayout(receptors_, options.bitMask);
+    layout_ = buildLayout(receptors_, options);
     frame_  = calculator_.receptorFrame(*receptors_.front().sites,
                                         registry_.entity(receptors_.front().entity).conformation(0));
 }

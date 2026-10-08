@@ -15,11 +15,6 @@
 #include "headers/ICPharm/perception.h"
 #include "headers/ICTools/ifp_engine.hpp"
 
-namespace ICMole {
-class Complex;
-class Residu;
-}
-
 /**
  * @file ifp_core.hpp
  * @brief IFP computation shared by every IFP entry point: the ensemble mode
@@ -31,21 +26,12 @@ namespace IFPInternal {
 
 inline constexpr std::size_t NO_POSITION = std::numeric_limits<std::size_t>::max();
 
-// Receptor entity: its interaction sites, and the legacy complex of its first
-// structure for the IFP residue layout (residue rules, fingerprint order)
+// Receptor entity: its interaction sites and the IFP position of its residues
 struct ReceptorEntity {
     std::size_t                        entity = 0;  // index in the registry
-    std::unique_ptr<ICMole::Complex>   complex;
     std::unique_ptr<ICCore::SiteIndex> sites;
-    // Topology residue of each legacy residue of the complex
-    std::unordered_map<const ICMole::Residu*, ICCore::ResidueIndex> residueIndex;
     // Position in the common layout of each topology residue (NO_POSITION if none)
     std::vector<std::size_t>           layoutPosition;
-
-    ReceptorEntity();
-    ReceptorEntity(ReceptorEntity&&) noexcept;
-    ReceptorEntity& operator=(ReceptorEntity&&) noexcept;
-    ~ReceptorEntity();
 };
 
 struct LigandEntity {
@@ -73,11 +59,12 @@ void loadLigands(const std::vector<std::string>& files,
                  std::vector<ICCore::ConformationRef>& refs);
 
 /**
- * @brief IFP residues of the receptors, in input order: a residue is new when
- * its (chain, number, name, occurrence) was not seen in a previous receptor.
- * With one receptor this is the protein + ligand layout.
+ * @brief IFP residues of the receptors, in input order (residues in
+ * topology order, selected by class): a residue is new when its (chain,
+ * number, name, occurrence) was not seen in a previous receptor. With one
+ * receptor this is the protein + ligand layout.
  */
-Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask);
+Layout buildLayout(std::vector<ReceptorEntity>& receptors, const IFPOptions& options);
 
 /** @brief One interaction in the IFP view: legacy bit (receptor = reference) and site atoms in site order */
 struct IFPRow {
