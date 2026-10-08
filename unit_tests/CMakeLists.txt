@@ -132,3 +132,23 @@ add_test(
     NAME ICInteract_rules
     COMMAND interact_unit_tests
 )
+
+# ICIO/mol2_parity_test.cpp: native MOL2 reader vs ICMole's, on the MOL2 files of test/
+add_executable(mol2_parity_tests
+    ICIO/mol2_parity_test.cpp
+)
+
+target_link_libraries(mol2_parity_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(mol2_parity_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICIO_mol2_parity
+    COMMAND mol2_parity_tests
+)

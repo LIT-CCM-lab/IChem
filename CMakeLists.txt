@@ -144,6 +144,9 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/sites.cpp
     source/sources/ICCore/site_geometry.cpp
 
+    # Native readers (IChem 6 migration)
+    source/sources/ICIO/mol2_source.cpp
+
     # Pharmacophores of ICCore conformations (IChem 6 migration)
     source/sources/ICPharm/pharmacophore.cpp
     source/sources/ICPharm/perception.cpp
