@@ -35,7 +35,8 @@ public:
     TopologyBuilder();
 
     ChainIndex   addChain(std::string name);
-    ResidueIndex addResidue(std::string name, std::int32_t number, ChainIndex chain);
+    /** @param placeholder Residue of the atoms the file puts in no residue (not classified) */
+    ResidueIndex addResidue(std::string name, std::int32_t number, ChainIndex chain, bool placeholder = false);
     AtomIndex    addAtom(AtomInput atom);
     BondIndex    addBond(AtomIndex atom1, AtomIndex atom2, BondOrder order);
 

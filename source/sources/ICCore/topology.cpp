@@ -204,6 +204,7 @@ std::uint64_t Topology::computeIdentityHash() const
         h.text(res.name);
         h.value(res.number);
         h.value(res.chain);
+        h.value(static_cast<std::uint8_t>(res.placeholder));
     }
     for (const std::string& chain : chainNames_) h.text(chain);
     h.value(static_cast<std::uint64_t>(numMolecules()));
@@ -222,7 +223,7 @@ bool Topology::sameIdentity(const Topology& other) const
     if (identityHash_ != other.identityHash_) return false;
 
     const auto sameResidue = [](const Residue& l, const Residue& r) {
-        return l.name == r.name && l.number == r.number && l.chain == r.chain;
+        return l.name == r.name && l.number == r.number && l.chain == r.chain && l.placeholder == r.placeholder;
     };
     const auto sameBond = [](const Bond& l, const Bond& r) {
         return l.atom1 == r.atom1 && l.atom2 == r.atom2 && l.order == r.order;
@@ -342,7 +343,7 @@ ChainIndex TopologyBuilder::addChain(std::string name)
     return toIndex(topology_->chainNames_.size() - 1);
 }
 
-ResidueIndex TopologyBuilder::addResidue(std::string name, std::int32_t number, ChainIndex chain)
+ResidueIndex TopologyBuilder::addResidue(std::string name, std::int32_t number, ChainIndex chain, bool placeholder)
 {
     if (chain >= numChains())
         throw MoleExcept(5010301, "ICCore::TopologyBuilder::addResidue", "Unknown chain");
@@ -351,6 +352,7 @@ ResidueIndex TopologyBuilder::addResidue(std::string name, std::int32_t number, 
     res.name   = std::move(name);
     res.number = number;
     res.chain  = chain;
+    res.placeholder = placeholder;
     topology_->residues_.push_back(std::move(res));
     return toIndex(topology_->residues_.size() - 1);
 }

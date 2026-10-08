@@ -1,7 +1,8 @@
 // Native perception of MOL2 files (ICIO reader + ICPerceive perceivers)
-// against ICMole's, converted by the legacy bridge: same atom properties and
-// rings (same rings, order, atoms in order, aromaticity, residue), as ligand
-// records and as receptor files, with both aromaticity models.
+// against ICMole's, converted by the legacy bridge: same atom properties,
+// rings (same rings, order, atoms in order, aromaticity, residue) and residue
+// classes, as ligand records and as receptor files, with both aromaticity
+// models.
 //
 // Usage: perception_parity_tests            a subset of the MOL2 files of test/
 //        perception_parity_tests --full     every MOL2 file of test/
@@ -29,7 +30,7 @@ namespace
 {
 
 int failures = 0;
-std::size_t records = 0, receptors = 0, atoms = 0, rings = 0;
+std::size_t records = 0, receptors = 0, atoms = 0, rings = 0, residues = 0;
 ICCore::PerceptionOptions perceptionOptions;
 
 // Atom properties perceived by the native pipeline (all)
@@ -86,7 +87,19 @@ bool sameAnnotations(const ICCore::Topology& legacy, const ICCore::Topology& nat
     if (legacy.numGroups() != native.numGroups())
         std::cerr << "RINGS " << where << ": " << legacy.numGroups() << " legacy, " << native.numGroups() << " native\n";
     rings += legacy.numGroups();
-    return same && sameRings;
+
+    bool sameClasses = true;
+    for (ICCore::ResidueIndex r = 0; r < legacy.numResidues(); ++r)
+        if (legacy.residue(r).residueClass != native.residue(r).residueClass)
+        {
+            if (sameClasses)
+                std::cerr << "CLASSES " << where << ": residue " << legacy.residue(r).name << " "
+                          << ICCore::toString(legacy.residue(r).residueClass) << "/"
+                          << ICCore::toString(native.residue(r).residueClass) << "\n";
+            sameClasses = false;
+        }
+    residues += legacy.numResidues();
+    return same && sameRings && sameClasses;
 }
 
 void compareLigandRecords(const std::string& path, const std::shared_ptr<const ICCore::PerceptionPipeline>& pipeline)
@@ -181,7 +194,8 @@ int main(int argc, char** argv)
     }
 
     std::cout << files.size() << " files, 2 aromaticity models: " << records << " records, " << receptors
-              << " receptors, " << atoms << " atoms, " << rings << " rings compared" << std::endl;
+              << " receptors, " << atoms << " atoms, " << rings << " rings, " << residues << " residues compared"
+              << std::endl;
     if (failures != 0)
     {
         std::cerr << "[FAILED] " << failures << " difference(s)" << std::endl;

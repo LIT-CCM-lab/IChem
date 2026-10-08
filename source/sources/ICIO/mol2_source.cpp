@@ -411,7 +411,7 @@ ICCore::Record buildRecord(std::span<const Mol2Molecule> molecules, ICCore::Conf
             else
             {
                 if (placeholder == ICCore::NO_INDEX)
-                    placeholder = builder.addResidue("UNK", 1000, builder.addChain("XX"));
+                    placeholder = builder.addResidue("UNK", 1000, builder.addChain("XX"), true);
                 residue = placeholder;
             }
 

@@ -103,6 +103,7 @@ Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
 
     // Residues outside the molecule list (the "UNK" placeholder of atoms
     // without substructure) are added when first used
+    bool residueLists = true;  // residues of the molecule lists first
     const auto residueIndex = [&](const ICMole::Residu* res) {
         const auto it = residues.find(res);
         if (it != residues.end()) return it->second;
@@ -110,11 +111,11 @@ Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
         ResidueIndex r;
         if (res == nullptr)
         {
-            r = builder.addResidue("UNK", 0, chainIndex(nullptr));
+            r = builder.addResidue("UNK", 0, chainIndex(nullptr), true);
         }
         else
         {
-            r = builder.addResidue(res->getName(), res->getFNum(), chainIndex(res->getChain()));
+            r = builder.addResidue(res->getName(), res->getFNum(), chainIndex(res->getChain()), !residueLists);
             if (prepared.residueTypes)
                 builder.setResidueClass(r, residueClassFromLegacy(res->getResType()),
                                         AnnotationSource::INPUT_NAME);
@@ -130,6 +131,7 @@ Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
         for (auto itR = molecule->firstResidu(); itR != molecule->lastResidu(); ++itR) residueIndex(*itR);
         numAtoms += molecule->numAtom();
     }
+    residueLists = false;
 
     Conformation conformation(numAtoms, std::move(info));
     atoms.reserve(numAtoms);

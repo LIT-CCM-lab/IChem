@@ -150,6 +150,7 @@ set(ICHEM_CORE_SOURCES
     # Native perception (IChem 6 migration)
     source/sources/ICPerceive/mol2_typing.cpp
     source/sources/ICPerceive/rings.cpp
+    source/sources/ICPerceive/residue_classes.cpp
     source/sources/ICPerceive/pipeline.cpp
 
     # Pharmacophores of ICCore conformations (IChem 6 migration)

@@ -22,6 +22,7 @@ struct Residue
     ChainIndex       chain  = NO_INDEX;
     ResidueClass     residueClass = ResidueClass::UNKNOWN;
     AnnotationSource classSource  = AnnotationSource::INPUT_NAME;
+    bool             placeholder  = false;  /*!< Created by the reader for atoms the file puts in no residue */
 };
 
 struct Bond
