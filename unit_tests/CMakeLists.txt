@@ -152,3 +152,23 @@ add_test(
     NAME ICIO_mol2_parity
     COMMAND mol2_parity_tests
 )
+
+# ICPerceive/perception_parity_test.cpp: native MOL2 perception vs ICMole's, on the MOL2 files of test/
+add_executable(perception_parity_tests
+    ICPerceive/perception_parity_test.cpp
+)
+
+target_link_libraries(perception_parity_tests
+    PRIVATE
+        ichem_core
+)
+
+target_compile_definitions(perception_parity_tests
+    PRIVATE
+        ICHEM_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME ICPerceive_parity
+    COMMAND perception_parity_tests
+)
