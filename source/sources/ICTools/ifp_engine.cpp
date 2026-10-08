@@ -76,41 +76,6 @@ static double parseIFPNumeric(const std::string& value, const std::string& optNa
     return std::stod(value);
 }
 
-// Overrides for our options 
-void applyOverrides(Interactions& interactions, const InteractionOverrides& overrideInteractionParams)
-{
-    // Max distances
-    if (overrideInteractionParams.has_D_Hb)   interactions.setDist_H(overrideInteractionParams.D_Hb);
-    if (overrideInteractionParams.has_D_Hyd)  interactions.setDist_Hyd(overrideInteractionParams.D_Hyd);
-    if (overrideInteractionParams.has_D_Io)   interactions.setDist_Ionic(overrideInteractionParams.D_Io);
-    if (overrideInteractionParams.has_D_Me)   interactions.setDist_Metal(overrideInteractionParams.D_Me);
-    if (overrideInteractionParams.has_D_Ar)   interactions.setDist_Arom(overrideInteractionParams.D_Ar);
-    if (overrideInteractionParams.has_D_WHb)  interactions.setDist_WHBond(overrideInteractionParams.D_WHb);
-    if (overrideInteractionParams.has_D_Pic)  interactions.setDist_PICation(overrideInteractionParams.D_Pic);
-
-    // Min distances
-    if (overrideInteractionParams.has_d_Hb)   interactions.setMinDist_H(overrideInteractionParams.d_Hb);
-    if (overrideInteractionParams.has_d_Hyd)  interactions.setMinDist_Hyd(overrideInteractionParams.d_Hyd);
-    if (overrideInteractionParams.has_d_Io)   interactions.setMinDist_Ionic(overrideInteractionParams.d_Io);
-    if (overrideInteractionParams.has_d_Me)   interactions.setMinDist_Metal(overrideInteractionParams.d_Me);
-    if (overrideInteractionParams.has_d_Ar)   interactions.setMinDist_Arom(overrideInteractionParams.d_Ar);
-    if (overrideInteractionParams.has_d_WHb)  interactions.setMinDist_WHBond(overrideInteractionParams.d_WHb);
-    if (overrideInteractionParams.has_d_Pic)  interactions.setMinDist_PICation(overrideInteractionParams.d_Pic);
-
-    // Angles
-    // Angles: given in degrees (CLI and Python API), the setters take radian
-    // (they were passed unconverted, so e.g. -a_ArFF 180 meant 180 radian)
-    constexpr double DEG = M_PI / 180.0;
-    if (overrideInteractionParams.has_a_H)      interactions.setAngl_H(overrideInteractionParams.a_H * DEG);
-    if (overrideInteractionParams.has_at_H)     interactions.setAngl_Tol_H(overrideInteractionParams.at_H * DEG);
-    if (overrideInteractionParams.has_a_ArFF)   interactions.setAngl_AromFF(overrideInteractionParams.a_ArFF * DEG);
-    if (overrideInteractionParams.has_at_ArFF)  interactions.setAngl_Tol_AromFF(overrideInteractionParams.at_ArFF * DEG);
-    if (overrideInteractionParams.has_a_ArEF)   interactions.setAngl_AromEF(overrideInteractionParams.a_ArEF * DEG);
-    if (overrideInteractionParams.has_at_ArEF)  interactions.setAngl_Tol_AromEF(overrideInteractionParams.at_ArEF * DEG);
-    if (overrideInteractionParams.has_a_Pic)    interactions.setAngl_PICation(overrideInteractionParams.a_Pic * DEG);
-    if (overrideInteractionParams.has_at_Pic)   interactions.setAngl_Tol_PICation(overrideInteractionParams.at_Pic * DEG);
-}
-
 // Parse options
 IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     
@@ -416,64 +381,6 @@ void configureResidueRules(const IFPOptions& options)
     if (options.includeCofactor) {
         Residu::Rules[MoleType::PROTEIN][ResType::COFACTOR] = MoleType::PROTEIN;
     }
-}
-
-// Compute interactions + IFP for a single ligand
-void computeIFPForLigand(Interactions& interactions, Molecule& ligand, const IFPOptions& options, InterResults& output) {
-    if (ligand.firstCycle() == ligand.lastCycle()) {
-        ligand.ringPerception();
-    }
-
-    interactions.setStackMerge(options.stackMerge);
-    interactions.detectInteractions(ligand, output, true, options.oldHydrophobic);
-    interactions.genIFP(output, options.bitMask);
-}
-
-// (protein, ligandFile) -> IFPEntry list, used by 4 argument mode 
-std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions& options) {
-    
-    std::vector<IFPEntry> entries;
-
-    Complex complex;
-    MoleReader proteinReader;
-
-    proteinReader.loadNewFile(proteinFile);
-    proteinReader.get_format_file();
-    proteinReader.loadInComplex(complex, MoleType::PROTEIN);
-
-    if (complex.getMole(MoleType::PROTEIN) == nullptr) {
-        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + proteinFile);
-    }
-
-    Interactions interactions(complex);
-    applyOverrides(interactions, options.overrides);
-    // Only the interaction types of the fingerprint profile
-    interactions.detectIFPTypes(options.bitMask);
-
-    MoleReader ligandReader;
-    ligandReader.loadNewFile(ligandFile);
-
-    while (!ligandReader.isEOF()) {
-        Molecule ligand;
-        ligandReader.loadNextMolecule(ligand, MoleType::LIGAND);
-        ligand.checkMOL2();
-
-        InterResults result;
-        computeIFPForLigand(interactions, ligand, options, result);
-
-        IFPEntry entry;
-        entry.name = ligand.getName();
-        entry.fp = result.IFP;
-        entry.fpString = result.IFPString;
-
-        entries.push_back(std::move(entry));
-    }
-
-    if (entries.empty()) {
-        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
-    }
-
-    return entries;
 }
 
 } // namespace IFPInternal

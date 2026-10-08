@@ -1,4 +1,5 @@
 #include "headers/ICTools/ifp_api.hpp"
+#include "headers/ICTools/ifp_core.hpp"
 #include "headers/ICTools/ifp_engine.hpp"
 #include "headers/ICMole/moledata.h"
 
@@ -9,24 +10,10 @@
 #include <stdexcept> // std::runtime_error
 #include <sstream>
 #include <algorithm>
+#include <cmath>
 
 using namespace std;
 using namespace ICMole;
-
-namespace {
-
-// Hydrophobic marks with -1
-static void pruneMergedInteractions(ICMole::InterResults& res) {
-    auto& v = res.listInters;
-    v.erase(std::remove_if(v.begin(), v.end(), [](const ICMole::InterPoint& ip) {
-        return ip.merged_to != -1;
-    }),v.end());
-
-    // Maybe I will remove this
-    for (auto& ip : v) ip.merged_to = -1;
-}
-
-} 
 
 namespace {
 
@@ -87,6 +74,9 @@ IFPInternal::IFPOptions makeIFPOptionsFromConfig(const IFPAPI::IFPConfig& cfg) {
     if (cfg.mergeStack) {
         optMap["-mergeStack"] = {*cfg.mergeStack};
     }
+    if (cfg.raw) {
+        optMap["--raw"] = {};
+    }
 
     // Helper to add numeric options if set
     auto setDoubleOpt = [&](const std::string& key, const std::optional<double>& val) {
@@ -133,203 +123,89 @@ IFPInternal::IFPOptions makeIFPOptionsFromConfig(const IFPAPI::IFPConfig& cfg) {
 }
 
 
-static std::string interactionTypeToString(unsigned int interactionType)
+// API name of a legacy IFP bit
+static std::string interactionTypeToString(int bit)
 {
-    switch (interactionType) {
-        case InterType::UNDEFINED:
-            return "Undefined";
-
-        case InterType::HBOND_PROT:
-            return "HBond_protein";
-        case InterType::HBOND_LIG:
-            return "HBond_ligand";
-
-        case InterType::IONIC_PROT:
-            return "Ionic_protein";
-        case InterType::IONIC_LIG:
-            return "Ionic_ligand";
-
-        case InterType::HYDROPHOBIC:
-            return "Hydrophobic";
-
-        case InterType::METAL:
-            return "Metal";
-
-        case InterType::ARFACEFACE:
-            return "Aromatic_FaceToFace";
-        case InterType::AREDGEFACE:
-            return "Aromatic_EdgeToFace";
-
-        case InterType::PICATION:
-            return "PiCation";
-
-        case InterType::WHBOND_LIG:
-            return "WeakHBond_ligand";
-        case InterType::WHBOND_PROT:
-            return "WeakHBond_protein";
-
-        default: {
-            std::ostringstream oss;
-            oss << "Unknown(" << interactionType << ")";
-            return oss.str();
-        }
+    switch (bit) {
+        case 0:  return "Hydrophobic";
+        case 1:  return "Aromatic_FaceToFace";
+        case 2:  return "Aromatic_EdgeToFace";
+        case 3:  return "HBond_protein";
+        case 4:  return "HBond_ligand";
+        case 5:  return "Ionic_protein";
+        case 6:  return "Ionic_ligand";
+        case 7:  return "PiCation";
+        case 8:  return "Metal";
+        case 9:  return "WeakHBond_protein";
+        case 10: return "WeakHBond_ligand";
+        default: return "Unknown(" + std::to_string(bit) + ")";
     }
 }
 
-// Extract all interactions for one ligand into API records
-static IFPAPI::LigandInteractions buildLigandInteractions(const ICMole::Molecule& ligand, const ICMole::InterResults& interRes) {
+// Residue identifier as ICMole::Residu::getIdentifier: "NAM 123-A"
+static std::string residueIdentifier(const ICCore::Topology& topology, ICCore::ResidueIndex residue)
+{
+    const ICCore::Residue& res = topology.residue(residue);
+    std::ostringstream oss;
+    oss.width(3); oss << res.name;
+    oss.width(4); oss << res.number;
+    oss << "-" << topology.chainName(res.chain);
+    return oss.str();
+}
+
+// Interactions of one ligand as API records. A ring (or merged ring system)
+// side is named DuAr with id -1, as the legacy ring centres were; its residue
+// is the one of its first atom.
+static IFPAPI::LigandInteractions buildLigandInteractions(const IFPInternal::LigandIFP& ligand,
+                                                          const ICCore::Topology& receptor) {
     IFPAPI::LigandInteractions out;
-    out.ligand_name = ligand.getName();
-    out.interactions.reserve(interRes.listInters.size());
+    out.ligand_name = ligand.name;
+    out.interactions.reserve(ligand.result.rows.size());
 
-    auto isCycleCenter = [](const ICMole::Atom* atom) -> bool {
-        if (!atom) return false;
-        const std::string& nameAtom = atom->getName();
-        return (nameAtom == "DuAr");
-    };
-
-    // Residue identifier and chain
-    auto resolveResidueAndChain = [&](ICMole::Atom* atom, std::string& residueOut, std::string& chainOut) {
-        residueOut.clear();
-        chainOut.clear();
-        if (!atom) return;
-
-        // If it's a center dummy
-        if (isCycleCenter(atom)) {
-            ICMole::Cycle* cyc = atom->getParent().getCycleFromCenter(atom);
-            if (cyc) {
-                ICMole::Atom* atomCycle = cyc->getAtom(0);
-                if (atomCycle && atomCycle->getResidu() != nullptr) {
-                    residueOut = atomCycle->getResidu()->getIdentifier();
-                    chainOut = atomCycle->getChainName();
-                    return;
-                }
-            }
-        }
-
-        // Normal atom
-        if (atom->getResidu() != nullptr) {
-            residueOut = atom->getResidu()->getIdentifier();
-            chainOut = atom->getChainName();
-        }
-    };
-
-    for (const auto& ip : interRes.listInters) {
-
-        if (ip.merged_to != -1)
-            continue;
-
+    const ICCore::Topology& ligandTop = *ligand.topology;
+    for (const IFPInternal::IFPRow& row : ligand.result.rows) {
         IFPAPI::InteractionRecord rec;
-        rec.type_interaction = interactionTypeToString(ip.interaction);
-        rec.distance = ip.dist;
+        rec.type_interaction = interactionTypeToString(row.bit);
+        rec.distance = row.distance;
+        rec.angle = std::isnan(row.angle) ? std::nullopt : std::optional<double>(row.angle * 180.0 / M_PI);
 
-        // Angle
-        if (ip.angle != -100000) {
-            rec.angle = ip.angle * 180.0 / M_PI;
-        } else {
-            rec.angle = std::nullopt;
-        }
+        const ICCore::AtomIndex recAtom = row.receptorAtoms.front();
+        const bool recRing = row.receptorAtoms.size() > 1;
+        rec.atom_prot = recRing ? "DuAr" : receptor.atomName(recAtom);
+        rec.id_atom_prot = recRing ? -1 : receptor.atomSerial(recAtom);
+        const ICCore::ResidueIndex residue = receptor.atomResidue(recAtom);
+        rec.residue_identifier = residueIdentifier(receptor, residue);
+        rec.chain = receptor.chainName(receptor.residue(residue).chain);
 
-        // Protein side
-        if (ip.Prot_Ref) {
-            rec.atom_prot = ip.Prot_Ref->getName();
-            resolveResidueAndChain(ip.Prot_Ref, rec.residue_identifier, rec.chain);
-
-            // centers = -1 for id
-            rec.id_atom_prot = isCycleCenter(ip.Prot_Ref) ? -1 : ip.Prot_Ref->getFNum();
-        } else {
-            rec.atom_prot.clear();
-            rec.id_atom_prot = -1;
-            rec.residue_identifier.clear();
-            rec.chain.clear();
-        }
-
-        // Ligand side
-        if (ip.Lig_Ref) {
-            rec.atom_lig = ip.Lig_Ref->getName();
-            rec.id_atom_lig = isCycleCenter(ip.Lig_Ref) ? -1 : ip.Lig_Ref->getFNum();
-        } else {
-            rec.atom_lig.clear();
-            rec.id_atom_lig = -1;
-        }
+        const ICCore::AtomIndex ligAtom = row.ligandAtoms.front();
+        const bool ligRing = row.ligandAtoms.size() > 1;
+        rec.atom_lig = ligRing ? "DuAr" : ligandTop.atomName(ligAtom);
+        rec.id_atom_lig = ligRing ? -1 : ligandTop.atomSerial(ligAtom);
 
         out.interactions.push_back(std::move(rec));
     }
-
     return out;
 }
 
-
-
-
-// For 2 argument mode, with possible multi-ligand file
+// Interactions of every ligand record of a file
 static std::vector<IFPAPI::LigandInteractions> computeInteractionsForLigandFile(const std::string& proteinFile, const std::string& ligandFile, const IFPInternal::IFPOptions& options) {
-    
-    using namespace IFPInternal;
 
-    std::vector<IFPAPI::LigandInteractions> results;
+    using namespace IFPInternal;
 
     // Rules
     Residu::loadRules();
     Molecule::loadRules();
     configureResidueRules(options);
 
-    Complex complex;
-    MoleReader proteinReader;
+    const ReceptorFile receptor(proteinFile, options);
 
-    proteinReader.loadNewFile(proteinFile);
-    proteinReader.get_format_file();
-    proteinReader.loadInComplex(complex, MoleType::PROTEIN);
-
-    if (complex.getMole(MoleType::PROTEIN) == nullptr) {
-        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + proteinFile);
-    }
-
-    Interactions interactions(complex);
-    applyOverrides(interactions, options.overrides);
-    // Only the interaction types of the fingerprint profile
-    interactions.detectIFPTypes(options.bitMask);
-
-    MoleReader ligandReader;
-    ligandReader.loadNewFile(ligandFile);
-
-    const std::size_t numLigands = ligandReader.getNumMolecules();
-
-    if (numLigands == 1) {
-        ligandReader.loadInComplex(complex, MoleType::LIGAND);
-
-        auto* ligPtr = complex.getMole(MoleType::LIGAND);
-        if (!ligPtr) {
-            throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
-        }
-        // Already typed and perceived by loadInComplex: checking the MOL2 types
-        // again would reset the ring perception flags (ring, aromatic...)
-
-        InterResults interRes;
-        computeIFPForLigand(interactions, *ligPtr, options, interRes);
-
-        // Same as toString()
-        pruneMergedInteractions(interRes);
-
-        results.push_back(buildLigandInteractions(*ligPtr, interRes));
-        return results;
-    }
-
-    while (!ligandReader.isEOF()) {
-        Molecule ligand;
-        ligandReader.loadNextMolecule(ligand, MoleType::LIGAND);
-        ligand.checkMOL2();
-
-        InterResults interRes;
-        computeIFPForLigand(interactions, ligand, options, interRes);
-        pruneMergedInteractions(interRes);
-        results.push_back(buildLigandInteractions(ligand, interRes));
-    }
+    std::vector<IFPAPI::LigandInteractions> results;
+    for (const LigandIFP& ligand : receptor.fingerprints(ligandFile))
+        results.push_back(buildLigandInteractions(ligand, receptor.topology()));
 
     if (results.empty()) {
         throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
     }
-
     return results;
 }
 

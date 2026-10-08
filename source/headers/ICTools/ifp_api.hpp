@@ -71,6 +71,10 @@ struct IFPConfig {
     // centres (default), "closest" = shortest stacking, "noMerge" = report all
     std::optional<std::string> mergeStack;
 
+    // Every interaction found, without the legacy hydrophobic selection,
+    // hydrophobic merging and stacking merge (--raw; mergeStack still applies)
+    bool raw = false;
+
     // Distances (optional)
     std::optional<double> D_Hb, D_Hyd, D_Io, D_Me, D_Ar, D_Pic, D_WHb;
     std::optional<double> d_Hb, d_Hyd, d_Io, d_Me, d_Ar, d_Pic, d_WHb;

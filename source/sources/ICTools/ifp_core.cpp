@@ -1,0 +1,325 @@
+#include "headers/ICTools/ifp_core.hpp"
+
+#include <cmath>
+#include <iostream>
+#include <map>
+#include <tuple>
+
+#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICMole/complex.h"
+#include "headers/ICMole/residu.h"
+#include "headers/ICPars/molereader.h"
+
+using namespace std;
+using namespace ICMole;
+
+namespace IFPInternal {
+
+ReceptorEntity::ReceptorEntity() = default;
+ReceptorEntity::ReceptorEntity(ReceptorEntity&&) noexcept = default;
+ReceptorEntity& ReceptorEntity::operator=(ReceptorEntity&&) noexcept = default;
+ReceptorEntity::~ReceptorEntity() = default;
+
+namespace {
+
+void warnIfPerceptionDiffers(const ICCore::Topology& reference,
+                             const ICCore::Topology& other,
+                             const std::string& what) {
+    const ICCore::AnnotationDifferences diff = reference.annotationDifferences(other);
+    if (!diff.any()) return;
+
+    cerr << "WARNING|IFP: " << what
+         << ": perceived properties differ from the first conformation of the same topology ("
+         << diff.atoms << " atom(s), " << diff.groups << " ring(s), " << diff.residues
+         << " residue(s)); those of the first conformation are used" << endl;
+}
+
+// Detection settings of the IFP options (angles given in degrees)
+ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
+    ICInteract::DetectionSettings settings;
+    ICInteract::DetectionParameters& p = settings.params;
+    const InteractionOverrides& o = options.overrides;
+
+    if (o.has_D_Hb)  p.hbond.distance.max     = o.D_Hb;
+    if (o.has_D_Hyd) p.hydrophobic.max        = o.D_Hyd;
+    if (o.has_D_Io)  p.ionic.max              = o.D_Io;
+    if (o.has_D_Me)  p.metal.max              = o.D_Me;
+    if (o.has_D_Ar)  p.stacking.distance.max  = o.D_Ar;
+    if (o.has_D_WHb) p.weakHBond.distance.max = o.D_WHb;
+    if (o.has_D_Pic) p.piCation.distance.max  = o.D_Pic;
+
+    if (o.has_d_Hb)  p.hbond.distance.min     = o.d_Hb;
+    if (o.has_d_Hyd) p.hydrophobic.min        = o.d_Hyd;
+    if (o.has_d_Io)  p.ionic.min              = o.d_Io;
+    if (o.has_d_Me)  p.metal.min              = o.d_Me;
+    if (o.has_d_Ar)  p.stacking.distance.min  = o.d_Ar;
+    if (o.has_d_WHb) p.weakHBond.distance.min = o.d_WHb;
+    if (o.has_d_Pic) p.piCation.distance.min  = o.d_Pic;
+
+    constexpr double DEG = M_PI / 180.0;
+    if (o.has_a_H)     p.hbond.angle             = o.a_H * DEG;
+    if (o.has_at_H)    p.hbond.angleTolerance    = o.at_H * DEG;
+    if (o.has_a_ArFF)  p.stacking.faceAngle      = o.a_ArFF * DEG;
+    if (o.has_at_ArFF) p.stacking.faceTolerance  = o.at_ArFF * DEG;
+    if (o.has_a_ArEF)  p.stacking.edgeAngle      = o.a_ArEF * DEG;
+    if (o.has_at_ArEF) p.stacking.edgeTolerance  = o.at_ArEF * DEG;
+    if (o.has_a_Pic)   p.piCation.angle          = o.a_Pic * DEG;
+    if (o.has_at_Pic)  p.piCation.angleTolerance = o.at_Pic * DEG;
+
+    // Only the kinds of the fingerprint profile
+    settings.kinds = 0;
+    for (int bit = 0; bit < 11; ++bit)
+        if (ifpBitActive(options.bitMask, bit))
+            settings.kinds |= 1u << static_cast<unsigned>(ICInteract::legacyBitKind(bit));
+
+    // Legacy selections, unless every interaction is asked for (--raw)
+    settings.legacyHydrophobicSelection = !options.rawInteractions;
+    settings.clusterHydrophobic         = !options.rawInteractions;
+    settings.stackMerge                 = ICInteract::StackMerge::NONE;
+    if (!options.rawInteractions || options.stackMergeGiven) {
+        switch (options.stackMerge) {
+            case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
+            case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
+            case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
+        }
+    }
+    return settings;
+}
+
+}
+
+void loadReceptors(const std::vector<std::string>& files,
+                   ICCore::EntityRegistry& registry,
+                   std::vector<ReceptorEntity>& receptors,
+                   std::vector<ICCore::ConformationRef>& refs) {
+
+    for (const std::string& file : files) {
+        // Every record of the file is part of the receptor, as in the
+        // protein + ligand mode
+        auto complex = std::make_unique<Complex>();
+        MoleReader reader;
+        reader.loadNewFile(file);
+        const bool isMOL2 = reader.get_format_file() == FileFormat::MOL2;
+        reader.loadInComplex(*complex, MoleType::PROTEIN);
+
+        if (complex->getMole(MoleType::PROTEIN) == nullptr) {
+            throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + file);
+        }
+
+        std::vector<Molecule*> molecules(complex->firstMole(), complex->lastMole());
+        const std::vector<const Molecule*> constMolecules(molecules.begin(), molecules.end());
+
+        ICCore::LegacyPreparation prepared;
+        prepared.atomTypes    = isMOL2;
+        prepared.residueTypes = isMOL2;
+        prepared.rings        = isMOL2;
+
+        ICCore::Record record = ICCore::recordFromLegacy(
+            constMolecules, {file, 0, molecules.front()->getName()}, prepared);
+        const std::shared_ptr<const ICCore::Topology> topology = record.topology;
+        const ICCore::ConformationRef ref =
+            registry.add(topology, std::move(record.conformation), ICCore::EntityRole::RECEPTOR);
+        refs.push_back(ref);
+
+        if (ref.conformation != 0) {
+            warnIfPerceptionDiffers(registry.entity(ref.entity).topology(), *topology, "receptor " + file);
+            continue;
+        }
+
+        ReceptorEntity receptor;
+        receptor.entity = ref.entity;
+        receptor.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
+
+        // recordFromLegacy creates the residues of the molecules first, in order
+        ICCore::ResidueIndex r = 0;
+        for (const Molecule* mol : molecules)
+            for (auto itR = mol->firstResidu(); itR != mol->lastResidu(); ++itR, ++r) {
+                const ICCore::Residue& residue = topology->residue(r);
+                if (residue.name != (*itR)->getName() || residue.number != (*itR)->getFNum()) {
+                    throw MoleExcept(9020109, "IChem::IFP", "Residue order mismatch in " + file);
+                }
+                receptor.residueIndex.emplace(*itR, r);
+            }
+        receptor.layoutPosition.assign(topology->numResidues(), NO_POSITION);
+        receptor.complex = std::move(complex);
+        receptors.push_back(std::move(receptor));
+    }
+}
+
+void loadLigands(const std::vector<std::string>& files,
+                 ICCore::EntityRegistry& registry,
+                 std::vector<LigandEntity>& ligands,
+                 std::vector<ICCore::ConformationRef>& refs) {
+
+    for (const std::string& file : files) {
+        ICCore::LegacyFileSource source(file, MoleType::LIGAND);
+        ICCore::Record record;
+
+        while (source.next(record)) {
+            const std::shared_ptr<const ICCore::Topology> topology = record.topology;
+            const std::size_t recordIndex = record.conformation.info().record;
+            const ICCore::ConformationRef ref =
+                registry.add(topology, std::move(record.conformation), ICCore::EntityRole::LIGAND);
+            refs.push_back(ref);
+            record = ICCore::Record{};
+
+            if (ref.conformation != 0) {
+                warnIfPerceptionDiffers(registry.entity(ref.entity).topology(), *topology,
+                                        "ligand " + file + " record " + std::to_string(recordIndex + 1));
+                continue;
+            }
+
+            LigandEntity ligand;
+            ligand.entity = ref.entity;
+            ligand.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
+            ligands.push_back(std::move(ligand));
+        }
+    }
+
+    if (refs.empty()) {
+        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in the -l files");
+    }
+}
+
+Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask) {
+    Layout layout;
+    layout.bitsPerResidue = ifpBitsPerResidue(bitMask);
+
+    using ResidueKey = std::tuple<std::string, int, std::string, std::size_t>;
+    std::map<ResidueKey, std::size_t> positions;
+
+    for (ReceptorEntity& receptor : receptors) {
+        std::map<std::tuple<std::string, int, std::string>, std::size_t> occurrences;
+
+        for (const Residu* res : ifpResidues(*receptor.complex)) {
+            const auto id = std::make_tuple(res->getChainName(), res->getFNum(), res->getName());
+            const ResidueKey key = std::tuple_cat(id, std::make_tuple(occurrences[id]++));
+
+            const auto [it, inserted] = positions.emplace(key, positions.size());
+            if (inserted) layout.definition += ifpResidueLabel(*res, layout.bitsPerResidue);
+            receptor.layoutPosition[receptor.residueIndex.at(res)] = it->second;
+        }
+    }
+
+    layout.numResidues = positions.size();
+    return layout;
+}
+
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+///////////////////////////////// CALCULATOR ///////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+ICPharm::PerceptionRules receptorRules(const IFPOptions& options) {
+    ICPharm::PerceptionOptions perception;
+    perception.hydrophobicEnvironment = !options.oldHydrophobic;  // --newH applies to the receptor
+    return ICPharm::PerceptionRules::defaults(perception);
+}
+
+}
+
+IFPCalculator::IFPCalculator(const IFPOptions& options)
+    : options_(options),
+      receptorRules_(receptorRules(options)),
+      ligandRules_(ICPharm::PerceptionRules::defaults()),
+      pipeline_(detectionSettings(options)) {}
+
+std::unique_ptr<ICInteract::PartnerFrame> IFPCalculator::receptorFrame(const ICCore::SiteIndex& sites,
+                                                                       const ICCore::Conformation& conformation) const {
+    return std::make_unique<ICInteract::PartnerFrame>(sites, conformation, receptorRules_);
+}
+
+// IFP view of the interactions: the receptor (partner A) is the reference
+IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInteract::PartnerFrame& receptorFrame,
+                                 const ICCore::SiteIndex& ligandSites, const ICCore::Conformation& ligandConformation,
+                                 const Layout& layout) const {
+
+    const ICInteract::PartnerFrame ligandFrame(ligandSites, ligandConformation, ligandRules_);
+    const ICInteract::InteractionTable table = pipeline_.detect(receptorFrame, ligandFrame);
+    const ICPharm::PharmacophoreSet& recPharm = receptorFrame.pharmacophores();
+    const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
+
+    IFPResult result;
+    result.fp = Fingerprint(static_cast<unsigned int>(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue)));
+
+    for (std::size_t row = 0; row < table.size(); ++row) {
+        const ICInteract::Interaction it = table.get(row);
+
+        const int bit = ICInteract::legacyBit(it.kind, it.role, ICInteract::Side::A);
+        if (!ifpBitActive(options_.bitMask, bit)) continue;
+
+        const std::size_t position = receptor.layoutPosition[recPharm.residue(it.anchorA)];
+        if (position != NO_POSITION) {
+            result.fp.bitOn(static_cast<unsigned int>(position * static_cast<std::size_t>(layout.bitsPerResidue)
+                                                      + static_cast<std::size_t>(bit)));
+        }
+
+        const auto receptorSide = ICInteract::siteAtoms(table, it.a, recPharm);
+        const auto ligandSide   = ICInteract::siteAtoms(table, it.b, ligPharm);
+        IFPRow ifpRow;
+        ifpRow.bit           = bit;
+        ifpRow.receptorAtoms.assign(receptorSide.begin(), receptorSide.end());
+        ifpRow.ligandAtoms.assign(ligandSide.begin(), ligandSide.end());
+        ifpRow.distance      = it.distance;
+        ifpRow.angle         = it.angle;
+        result.rows.push_back(std::move(ifpRow));
+    }
+    return result;
+}
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+/////////////////////////////// RECEPTOR FILE //////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+ReceptorFile::ReceptorFile(const std::string& path, const IFPOptions& options)
+    : calculator_(options) {
+    std::vector<ICCore::ConformationRef> refs;
+    loadReceptors({path}, registry_, receptors_, refs);
+    layout_ = buildLayout(receptors_, options.bitMask);
+    frame_  = calculator_.receptorFrame(*receptors_.front().sites,
+                                        registry_.entity(receptors_.front().entity).conformation(0));
+}
+
+ReceptorFile::~ReceptorFile() = default;
+
+const ICCore::Topology& ReceptorFile::topology() const {
+    return receptors_.front().sites->topology();
+}
+
+std::vector<LigandIFP> ReceptorFile::fingerprints(const std::string& ligandFile) const {
+    std::vector<LigandIFP> ligands;
+    ICCore::LegacyFileSource source(ligandFile, MoleType::LIGAND);
+    ICCore::Record record;
+    while (source.next(record)) {
+        const ICCore::SiteIndex sites(*record.topology);
+        LigandIFP ligand;
+        ligand.name     = record.conformation.info().name;
+        ligand.topology = record.topology;
+        ligand.result   = calculator_.compute(receptors_.front(), *frame_, sites, record.conformation, layout_);
+        ligands.push_back(std::move(ligand));
+        record = ICCore::Record{};
+    }
+    return ligands;
+}
+
+// (protein, ligandFile) -> IFPEntry list, used by the 4-file mode and the API
+std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions& options) {
+    const ReceptorFile receptor(proteinFile, options);
+
+    std::vector<IFPEntry> entries;
+    for (LigandIFP& ligand : receptor.fingerprints(ligandFile))
+        entries.push_back(IFPEntry{ligand.name, ligand.result.fp, receptor.definition()});
+
+    if (entries.empty()) {
+        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
+    }
+    return entries;
+}
+
+} // namespace IFPInternal

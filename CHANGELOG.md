@@ -26,10 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `IFP_R<r>_L<l>.txt` (conformations, IFP definition, unique interactions with
   their atoms, and their distance / angle for each (i, j) conformation pair)
   and `IFP_R<r>_L<l>.bits` (one `i j bitstring` line per pair).
-- `--raw` (ensemble mode): every interaction found, without the legacy
-  hydrophobic selection (closest atom of each residue per ligand atom),
-  hydrophobic merging and stacking merge (`-mergeStack` still applies when
-  given).
+- `--raw`: every interaction found, without the legacy hydrophobic
+  selection (closest atom of each residue per ligand atom), hydrophobic
+  merging and stacking merge (`-mergeStack` still applies when given); also
+  `IFPConfig.raw` in the Python API.
 
 ### Changed
 
@@ -37,7 +37,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ligand`): nothing is printed, the two files above are written in the current
   directory. The `protein ligand ligand_ref` and 4-file Tanimoto forms are
   unchanged, and so are ints and grim (legacy detection, default order).
-- The ensemble mode detects interactions symmetrically, between the
+- Every IFP entry point uses the same detection: the Tanimoto forms
+  (`protein ligand ligand_ref`, 4 files) and the Python API (`ichem_ifp`)
+  give the bits of the ensemble mode for the same inputs (their output
+  formats are unchanged).
+- The IFP detects interactions symmetrically, between the
   pharmacophores of two partners, without assuming which one is the
   receptor. It retrieves the 5.3.14 interactions, with these deliberate
   changes (effects measured on the 374 test pairs, `--all`):

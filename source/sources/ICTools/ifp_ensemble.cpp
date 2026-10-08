@@ -1,4 +1,5 @@
 #include "headers/ICTools/ifp_ensemble.hpp"
+#include "headers/ICTools/ifp_core.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -17,14 +18,6 @@
 #include <tuple>
 #include <unordered_map>
 
-#include "headers/ICCore/legacy_bridge.h"
-#include "headers/ICCore/sites.h"
-#include "headers/ICInteract/pipeline.h"
-#include "headers/ICMole/complex.h"
-#include "headers/ICMole/cycle.h"
-#include "headers/ICMole/residu.h"
-#include "headers/ICPars/molereader.h"
-#include "headers/ICPharm/perception.h"
 #include "headers/ICTools/switch.h"
 
 using namespace std;
@@ -33,32 +26,6 @@ using namespace ICMole;
 namespace IFPInternal {
 
 namespace {
-
-constexpr std::size_t NO_POSITION = std::numeric_limits<std::size_t>::max();
-
-// Receptor entity: its interaction sites, and the legacy complex of its first
-// structure for the IFP residue layout (residue rules, fingerprint order)
-struct ReceptorEntity {
-    std::size_t                        entity = 0;  // index in the registry
-    std::unique_ptr<Complex>           complex;
-    std::unique_ptr<ICCore::SiteIndex> sites;
-    // Topology residue of each legacy residue of the complex
-    std::unordered_map<const Residu*, ICCore::ResidueIndex> residueIndex;
-    // Position in the common layout of each topology residue (NO_POSITION if none)
-    std::vector<std::size_t>           layoutPosition;
-};
-
-struct LigandEntity {
-    std::size_t                        entity = 0;
-    std::unique_ptr<ICCore::SiteIndex> sites;
-};
-
-// IFP residues of all receptors: same bit layout for every file of a run
-struct Layout {
-    short       bitsPerResidue = 11;
-    std::size_t numResidues    = 0;
-    std::string definition;
-};
 
 // Unique interaction of a complex: type and atoms (topology indices, sorted)
 struct InteractionKey {
@@ -92,138 +59,6 @@ struct ComplexOutput {
     std::vector<std::string> bits;
 };
 
-void warnIfPerceptionDiffers(const ICCore::Topology& reference,
-                             const ICCore::Topology& other,
-                             const std::string& what) {
-    const ICCore::AnnotationDifferences diff = reference.annotationDifferences(other);
-    if (!diff.any()) return;
-
-    cerr << "WARNING|IFP: " << what
-         << ": perceived properties differ from the first conformation of the same topology ("
-         << diff.atoms << " atom(s), " << diff.groups << " ring(s), " << diff.residues
-         << " residue(s)); those of the first conformation are used" << endl;
-}
-
-void loadReceptors(const EnsembleInputs& inputs,
-                   ICCore::EntityRegistry& registry,
-                   std::vector<ReceptorEntity>& receptors,
-                   std::vector<ICCore::ConformationRef>& refs) {
-
-    for (const std::string& file : inputs.receptorFiles) {
-        // Every record of the file is part of the receptor, as in the
-        // protein + ligand mode
-        auto complex = std::make_unique<Complex>();
-        MoleReader reader;
-        reader.loadNewFile(file);
-        const bool isMOL2 = reader.get_format_file() == FileFormat::MOL2;
-        reader.loadInComplex(*complex, MoleType::PROTEIN);
-
-        if (complex->getMole(MoleType::PROTEIN) == nullptr) {
-            throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + file);
-        }
-
-        std::vector<Molecule*> molecules(complex->firstMole(), complex->lastMole());
-        const std::vector<const Molecule*> constMolecules(molecules.begin(), molecules.end());
-
-        ICCore::LegacyPreparation prepared;
-        prepared.atomTypes    = isMOL2;
-        prepared.residueTypes = isMOL2;
-        prepared.rings        = isMOL2;
-
-        ICCore::Record record = ICCore::recordFromLegacy(
-            constMolecules, {file, 0, molecules.front()->getName()}, prepared);
-        const std::shared_ptr<const ICCore::Topology> topology = record.topology;
-        const ICCore::ConformationRef ref =
-            registry.add(topology, std::move(record.conformation), ICCore::EntityRole::RECEPTOR);
-        refs.push_back(ref);
-
-        if (ref.conformation != 0) {
-            warnIfPerceptionDiffers(registry.entity(ref.entity).topology(), *topology, "receptor " + file);
-            continue;
-        }
-
-        ReceptorEntity receptor;
-        receptor.entity = ref.entity;
-        receptor.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
-
-        // recordFromLegacy creates the residues of the molecules first, in order
-        ICCore::ResidueIndex r = 0;
-        for (const Molecule* mol : molecules)
-            for (auto itR = mol->firstResidu(); itR != mol->lastResidu(); ++itR, ++r) {
-                const ICCore::Residue& residue = topology->residue(r);
-                if (residue.name != (*itR)->getName() || residue.number != (*itR)->getFNum()) {
-                    throw MoleExcept(9020109, "IChem::IFP", "Residue order mismatch in " + file);
-                }
-                receptor.residueIndex.emplace(*itR, r);
-            }
-        receptor.layoutPosition.assign(topology->numResidues(), NO_POSITION);
-        receptor.complex = std::move(complex);
-        receptors.push_back(std::move(receptor));
-    }
-}
-
-void loadLigands(const EnsembleInputs& inputs,
-                 ICCore::EntityRegistry& registry,
-                 std::vector<LigandEntity>& ligands,
-                 std::vector<ICCore::ConformationRef>& refs) {
-
-    for (const std::string& file : inputs.ligandFiles) {
-        ICCore::LegacyFileSource source(file, MoleType::LIGAND);
-        ICCore::Record record;
-
-        while (source.next(record)) {
-            const std::shared_ptr<const ICCore::Topology> topology = record.topology;
-            const std::size_t recordIndex = record.conformation.info().record;
-            const ICCore::ConformationRef ref =
-                registry.add(topology, std::move(record.conformation), ICCore::EntityRole::LIGAND);
-            refs.push_back(ref);
-            record = ICCore::Record{};
-
-            if (ref.conformation != 0) {
-                warnIfPerceptionDiffers(registry.entity(ref.entity).topology(), *topology,
-                                        "ligand " + file + " record " + std::to_string(recordIndex + 1));
-                continue;
-            }
-
-            LigandEntity ligand;
-            ligand.entity = ref.entity;
-            ligand.sites  = std::make_unique<ICCore::SiteIndex>(registry.entity(ref.entity).topology());
-            ligands.push_back(std::move(ligand));
-        }
-    }
-
-    if (refs.empty()) {
-        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in the -l files");
-    }
-}
-
-// Receptors in input order, residues in fingerprint order: a residue is new
-// when its (chain, number, name, occurrence) was not seen in a previous
-// receptor. With one receptor this is the protein + ligand mode layout.
-Layout buildLayout(std::vector<ReceptorEntity>& receptors, unsigned int bitMask) {
-    Layout layout;
-    layout.bitsPerResidue = ifpBitsPerResidue(bitMask);
-
-    using ResidueKey = std::tuple<std::string, int, std::string, std::size_t>;
-    std::map<ResidueKey, std::size_t> positions;
-
-    for (ReceptorEntity& receptor : receptors) {
-        std::map<std::tuple<std::string, int, std::string>, std::size_t> occurrences;
-
-        for (const Residu* res : ifpResidues(*receptor.complex)) {
-            const auto id = std::make_tuple(res->getChainName(), res->getFNum(), res->getName());
-            const ResidueKey key = std::tuple_cat(id, std::make_tuple(occurrences[id]++));
-
-            const auto [it, inserted] = positions.emplace(key, positions.size());
-            if (inserted) layout.definition += ifpResidueLabel(*res, layout.bitsPerResidue);
-            receptor.layoutPosition[receptor.residueIndex.at(res)] = it->second;
-        }
-    }
-
-    layout.numResidues = positions.size();
-    return layout;
-}
-
 // Residue as in the legacy listing, without its padding: "MET 258-A"
 std::string residueName(const ICCore::Topology& topology, ICCore::ResidueIndex residue) {
     const ICCore::Residue& res = topology.residue(residue);
@@ -245,112 +80,29 @@ std::string describeSide(const ICCore::Topology& topology, const std::vector<ICC
     return names + '\t' + serials + '\t' + residueName(topology, topology.atomResidue(atoms.front()));
 }
 
-// Detection settings of the IFP options (angles given in degrees)
-ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
-    ICInteract::DetectionSettings settings;
-    ICInteract::DetectionParameters& p = settings.params;
-    const InteractionOverrides& o = options.overrides;
-
-    if (o.has_D_Hb)  p.hbond.distance.max     = o.D_Hb;
-    if (o.has_D_Hyd) p.hydrophobic.max        = o.D_Hyd;
-    if (o.has_D_Io)  p.ionic.max              = o.D_Io;
-    if (o.has_D_Me)  p.metal.max              = o.D_Me;
-    if (o.has_D_Ar)  p.stacking.distance.max  = o.D_Ar;
-    if (o.has_D_WHb) p.weakHBond.distance.max = o.D_WHb;
-    if (o.has_D_Pic) p.piCation.distance.max  = o.D_Pic;
-
-    if (o.has_d_Hb)  p.hbond.distance.min     = o.d_Hb;
-    if (o.has_d_Hyd) p.hydrophobic.min        = o.d_Hyd;
-    if (o.has_d_Io)  p.ionic.min              = o.d_Io;
-    if (o.has_d_Me)  p.metal.min              = o.d_Me;
-    if (o.has_d_Ar)  p.stacking.distance.min  = o.d_Ar;
-    if (o.has_d_WHb) p.weakHBond.distance.min = o.d_WHb;
-    if (o.has_d_Pic) p.piCation.distance.min  = o.d_Pic;
-
-    constexpr double DEG = M_PI / 180.0;
-    if (o.has_a_H)     p.hbond.angle             = o.a_H * DEG;
-    if (o.has_at_H)    p.hbond.angleTolerance    = o.at_H * DEG;
-    if (o.has_a_ArFF)  p.stacking.faceAngle      = o.a_ArFF * DEG;
-    if (o.has_at_ArFF) p.stacking.faceTolerance  = o.at_ArFF * DEG;
-    if (o.has_a_ArEF)  p.stacking.edgeAngle      = o.a_ArEF * DEG;
-    if (o.has_at_ArEF) p.stacking.edgeTolerance  = o.at_ArEF * DEG;
-    if (o.has_a_Pic)   p.piCation.angle          = o.a_Pic * DEG;
-    if (o.has_at_Pic)  p.piCation.angleTolerance = o.at_Pic * DEG;
-
-    // Only the kinds of the fingerprint profile
-    settings.kinds = 0;
-    for (int bit = 0; bit < 11; ++bit)
-        if (ifpBitActive(options.bitMask, bit))
-            settings.kinds |= 1u << static_cast<unsigned>(ICInteract::legacyBitKind(bit));
-
-    // Legacy selections, unless every interaction is asked for (--raw)
-    settings.legacyHydrophobicSelection = !options.rawInteractions;
-    settings.clusterHydrophobic         = !options.rawInteractions;
-    settings.stackMerge                 = ICInteract::StackMerge::NONE;
-    if (!options.rawInteractions || options.stackMergeGiven) {
-        switch (options.stackMerge) {
-            case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
-            case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
-            case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
-        }
-    }
-    return settings;
-}
-
 std::string fixed(double value, int decimals) {
     std::ostringstream oss;
     oss << std::fixed << std::setprecision(decimals) << value;
     return oss.str();
 }
 
-// IFP view of the interactions: the receptor (partner A) is the reference
-PairResult computePair(const ReceptorEntity& receptor, const ICInteract::PartnerFrame& receptorFrame,
-                       const LigandEntity& ligand, const ICCore::Conformation& ligandConformation,
-                       const ICPharm::PerceptionRules& ligandRules,
-                       const Layout& layout, const IFPOptions& options,
-                       const ICInteract::DetectionPipeline& pipeline) {
-
-    const ICInteract::PartnerFrame ligandFrame(*ligand.sites, ligandConformation, ligandRules);
-    const ICInteract::InteractionTable table = pipeline.detect(receptorFrame, ligandFrame);
-    const ICPharm::PharmacophoreSet& recPharm = receptorFrame.pharmacophores();
-    const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
-    const ICCore::Topology& recTop = receptor.sites->topology();
-    const ICCore::Topology& ligTop = ligand.sites->topology();
-
-    PairResult result;
-    Fingerprint ifp(static_cast<unsigned int>(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue)));
-
-    for (std::size_t row = 0; row < table.size(); ++row) {
-        const ICInteract::Interaction it = table.get(row);
-
-        const int bit = ICInteract::legacyBit(it.kind, it.role, ICInteract::Side::A);
-        if (!ifpBitActive(options.bitMask, bit)) continue;
-
-        const std::size_t position = receptor.layoutPosition[recPharm.residue(it.anchorA)];
-        if (position != NO_POSITION) {
-            ifp.bitOn(static_cast<unsigned int>(position * static_cast<std::size_t>(layout.bitsPerResidue)
-                                                + static_cast<std::size_t>(bit)));
-        }
-
-        const auto receptorSide = ICInteract::siteAtoms(table, it.a, recPharm);
-        const auto ligandSide   = ICInteract::siteAtoms(table, it.b, ligPharm);
-        const std::vector<ICCore::AtomIndex> receptorAtoms(receptorSide.begin(), receptorSide.end());
-        const std::vector<ICCore::AtomIndex> ligandAtoms(ligandSide.begin(), ligandSide.end());
-
+// Listing lines and bitstring of one pair (computed by the threads)
+PairResult formatPair(const IFPResult& result, const ICCore::Topology& receptor, const ICCore::Topology& ligand) {
+    PairResult formatted;
+    for (const IFPRow& row : result.rows) {
         PairRow pairRow;
-        pairRow.key = {static_cast<unsigned int>(bit), receptorAtoms, ligandAtoms};
+        pairRow.key = {static_cast<unsigned int>(row.bit), row.receptorAtoms, row.ligandAtoms};
         std::sort(pairRow.key.receptor.begin(), pairRow.key.receptor.end());
         std::sort(pairRow.key.ligand.begin(), pairRow.key.ligand.end());
-        pairRow.definition = std::string(ICInteract::legacyBitName(bit)) + '\t'
-                           + describeSide(recTop, receptorAtoms) + '\t'
-                           + describeSide(ligTop, ligandAtoms);
-        pairRow.value = fixed(it.distance, 3) + '\t'
-                      + (it.hasAngle() ? fixed(it.angle * 180 / M_PI, 2) : std::string("/"));
-        result.rows.push_back(std::move(pairRow));
+        pairRow.definition = std::string(ICInteract::legacyBitName(row.bit)) + '\t'
+                           + describeSide(receptor, row.receptorAtoms) + '\t'
+                           + describeSide(ligand, row.ligandAtoms);
+        pairRow.value = fixed(row.distance, 3) + '\t'
+                      + (std::isnan(row.angle) ? std::string("/") : fixed(row.angle * 180 / M_PI, 2));
+        formatted.rows.push_back(std::move(pairRow));
     }
-
-    result.bits = ifp.toString();
-    return result;
+    formatted.bits = result.fp.toString();
+    return formatted;
 }
 
 // Interaction ids are given in order of first appearance: pairs must be
@@ -514,8 +266,8 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     std::vector<ICCore::ConformationRef> receptorRefs;
     std::vector<ICCore::ConformationRef> ligandRefs;
 
-    loadReceptors(inputs, registry, receptors, receptorRefs);
-    loadLigands(inputs, registry, ligands, ligandRefs);
+    loadReceptors(inputs.receptorFiles, registry, receptors, receptorRefs);
+    loadLigands(inputs.ligandFiles, registry, ligands, ligandRefs);
 
     if (options.pairing == Pairing::PAIRED && receptorRefs.size() != ligandRefs.size()) {
         throw MoleExcept(9020107, "IChem::IFP",
@@ -534,13 +286,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     // Complexes (receptor slot, ligand slot), written in this order
     std::map<std::pair<std::size_t, std::size_t>, ComplexOutput> outputs;
 
-    const ICInteract::DetectionPipeline pipeline(detectionSettings(options));
-
-    // Pharmacophore definitions: --newH applies to the receptor
-    ICPharm::PerceptionOptions receptorPerception;
-    receptorPerception.hydrophobicEnvironment = !options.oldHydrophobic;
-    const ICPharm::PerceptionRules receptorRules = ICPharm::PerceptionRules::defaults(receptorPerception);
-    const ICPharm::PerceptionRules ligandRules   = ICPharm::PerceptionRules::defaults();
+    const IFPCalculator calculator(options);
 
     // Pairs in output order
     struct PairTask { std::size_t r, i, l, j; };
@@ -566,9 +312,8 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     for (const PairTask& task : tasks) {
         auto& frame = frames[{task.r, task.i}];
         if (!frame) {
-            frame = std::make_unique<ICInteract::PartnerFrame>(
-                *receptors[task.r].sites, registry.entity(receptors[task.r].entity).conformation(task.i),
-                receptorRules);
+            frame = calculator.receptorFrame(*receptors[task.r].sites,
+                                             registry.entity(receptors[task.r].entity).conformation(task.i));
         }
     }
 
@@ -583,9 +328,11 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
         results.assign(count, PairResult{});
         parallelFor(count, threads, [&](std::size_t k) {
             const PairTask& task = tasks[first + k];
-            results[k] = computePair(receptors[task.r], *frames.at({task.r, task.i}),
-                                     ligands[task.l], registry.entity(ligands[task.l].entity).conformation(task.j),
-                                     ligandRules, layout, options, pipeline);
+            const ReceptorEntity& receptor = receptors[task.r];
+            const LigandEntity& ligand = ligands[task.l];
+            const IFPResult result = calculator.compute(receptor, *frames.at({task.r, task.i}), *ligand.sites,
+                                                        registry.entity(ligand.entity).conformation(task.j), layout);
+            results[k] = formatPair(result, receptor.sites->topology(), ligand.sites->topology());
         });
         for (std::size_t k = 0; k < count; ++k) {
             const PairTask& task = tasks[first + k];

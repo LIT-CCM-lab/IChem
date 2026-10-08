@@ -1,6 +1,7 @@
 #include "headers/ICTools/ifp_module.hpp"
 #include "headers/ICCalcs/interaction.h"
 #include "headers/ICMole/similarity.h"
+#include "headers/ICTools/ifp_core.hpp"
 #include "headers/ICTools/ifp_engine.hpp"
 #include "headers/ICTools/ifp_ensemble.hpp"
 #include "ichemo.h"
@@ -12,46 +13,18 @@ using namespace IFPInternal;
 namespace {
 
 // 3 argument mode: protein, ligand, ligand_ref
-void processReferenceMode(const std::string& ligandFile, const std::string& refLigandFile, Interactions& interactions, const IFPOptions& options) {
-    
+void processReferenceMode(const std::string& proteinFile, const std::string& ligandFile,
+                          const std::string& refLigandFile, const IFPOptions& options) {
+
+    const ReceptorFile receptor(proteinFile, options);
+
     std::vector<IFPEntry> docked;
+    for (const LigandIFP& ligand : receptor.fingerprints(ligandFile))
+        docked.push_back(IFPEntry{ligand.name, ligand.result.fp, receptor.definition()});
+
     std::vector<IFPEntry> refs;
-
-    MoleReader reader;
-
-    // docked ligands
-    reader.loadNewFile(ligandFile);
-    while (!reader.isEOF()) {
-        Molecule ligand;
-        reader.loadNextMolecule(ligand, MoleType::LIGAND);
-        ligand.checkMOL2();
-
-        InterResults result;
-        computeIFPForLigand(interactions, ligand, options, result);
-
-        docked.push_back(IFPEntry{
-            ligand.getName(),
-            result.IFP,
-            result.IFPString
-        });
-    }
-
-    // reference ligands
-    reader.loadNewFile(refLigandFile);
-    while (!reader.isEOF()) {
-        Molecule ligand;
-        reader.loadNextMolecule(ligand, MoleType::LIGAND);
-        ligand.checkMOL2();
-
-        InterResults result;
-        computeIFPForLigand(interactions, ligand, options, result);
-
-        refs.push_back(IFPEntry{
-            ligand.getName(),
-            result.IFP,
-            result.IFPString
-        });
-    }
+    for (const LigandIFP& ligand : receptor.fingerprints(refLigandFile))
+        refs.push_back(IFPEntry{ligand.name, ligand.result.fp, receptor.definition()});
 
     // Print all IFPs
     for (const auto& d : docked) {
@@ -161,27 +134,7 @@ void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_V
         }
 
         // 3 argument mode: protein ligand ligand_ref
-        const std::string& proteinFile = Input_Values[0];
-        const std::string& ligandFile = Input_Values[1];
-        const std::string& refLigandFile = Input_Values[2];
-
-        Complex complex;
-        MoleReader proteinReader;
-
-        proteinReader.loadNewFile(proteinFile);
-        proteinReader.get_format_file();
-        proteinReader.loadInComplex(complex, MoleType::PROTEIN);
-
-        if (complex.getMole(MoleType::PROTEIN) == nullptr) {
-            throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + proteinFile);
-        }
-
-        Interactions interactions(complex);
-        applyOverrides(interactions, options.overrides);
-    // Only the interaction types of the fingerprint profile
-    interactions.detectIFPTypes(options.bitMask);
-
-        processReferenceMode(ligandFile, refLigandFile, interactions, options);
+        processReferenceMode(Input_Values[0], Input_Values[1], Input_Values[2], options);
     }
     catch (MoleExcept& e) {
         e.addTrace("IChem::IFP");

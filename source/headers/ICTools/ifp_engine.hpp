@@ -97,17 +97,11 @@ struct IFPEntry {
 // Parse CLI options into IFPOptions
 IFPOptions parseIFPOptions(const OptionMap& optionsValues);
 
-// Apply overrides to an Interactions object
-void applyOverrides(Interactions& interactions, const InteractionOverrides& overrideInteractionParams);
-
 // Apply solvent/cofactor residue rules
 void configureResidueRules(const IFPOptions& options);
 
-// Compute interactions + IFP for a single ligand
-void computeIFPForLigand(Interactions& interactions, Molecule& ligand, const IFPOptions& options, InterResults& output);
-
-// Utility to compute all IFPs from (protein, ligandFile)
-// Used by both CLI 4 arg mode and the API
+// Fingerprints of every ligand record of a file against a receptor file
+// (Tanimoto forms and API; implemented in ifp_core.cpp)
 std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions&  options);
 
 } // namespace IFPInternal
