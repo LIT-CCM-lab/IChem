@@ -71,6 +71,19 @@ std::span<const AtomIndex> MetalAcceptor::candidates(const ICCore::SiteIndex& si
     return sites.atoms(Feature::ACCEPTOR);
 }
 
+void MetalAcceptor::perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const
+{
+    const ICCore::Topology& topology = input.topology();
+    for (AtomIndex a = 0; a < topology.numAtoms(); ++a)
+    {
+        if (!input.inRegion(a)) continue;
+        const std::uint8_t z = topology.atomicNumber(a);
+        const bool anion = (z == 7 || z == 8 || z == 16) && topology.perceivedCharge(a) < 0;
+        if (!input.sites.features(a).has(Feature::ACCEPTOR) && !anion) continue;
+        out.add(type(), topology.atomResidue(a), input.conformation.position(a), a, {&a, 1});
+    }
+}
+
 std::span<const AtomIndex> HydrophobicAtom::candidates(const ICCore::SiteIndex& sites) const
 {
     return sites.atoms(Feature::HYDROPHOBIC);

@@ -35,6 +35,7 @@ public:
     const Topology& topology() const { return topology_; }
 
     void       setAtomFlag(AtomIndex atom, AtomFlag flag, bool on = true);
+    void       setPerceivedCharge(AtomIndex atom, std::int8_t charge);
     void       setResidueClass(ResidueIndex residue, ResidueClass residueClass, AnnotationSource source);
     GroupIndex addGroup(AtomGroup group, std::span<const AtomIndex> atoms);
 

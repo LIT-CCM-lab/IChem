@@ -16,7 +16,8 @@ namespace ICPerceive
 {
 
 /**
- * @brief MOL2 perception: atom typing, rings and aromaticity, residue classes
+ * @brief MOL2 perception: atom typing, formal charges, rings and
+ * aromaticity, residue classes
  * @param dictionary Residue classes (nullptr: amino acid and water names only)
  */
 std::shared_ptr<const ICCore::PerceptionPipeline> mol2Pipeline(

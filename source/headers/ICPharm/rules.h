@@ -12,7 +12,8 @@
  * sites of the legacy detection, from the perceived atom properties
  * (ICCore::Feature), with these symmetric choices:
  *  - a metal is never a cation (it is a METAL pharmacophore);
- *  - a metal acceptor is an H-bond acceptor (no nitrogen-sulfur special case).
+ *  - a metal acceptor is an H-bond acceptor, or an anionic N, O or S (no
+ *    nitrogen-sulfur special case).
  */
 namespace ICPharm
 {
@@ -102,11 +103,16 @@ protected:
     std::span<const AtomIndex> candidates(const ICCore::SiteIndex& sites) const override;
 };
 
-/** @brief Atom coordinating a metal: an H-bond acceptor */
+/**
+ * @brief Atom coordinating a metal: an H-bond acceptor, or a nitrogen, oxygen
+ * or sulfur with a negative perceived formal charge (e.g. a deprotonated
+ * sulfonamide nitrogen, a thiolate)
+ */
 class MetalAcceptor final : public AtomRule
 {
 public:
     PharmacophoreType type() const override { return PharmacophoreType::METAL_ACCEPTOR; }
+    void perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const override;
 protected:
     std::span<const AtomIndex> candidates(const ICCore::SiteIndex& sites) const override;
 };

@@ -251,7 +251,7 @@ AnnotationDifferences Topology::annotationDifferences(const Topology& other) con
 
     AnnotationDifferences diff;
     for (std::size_t a = 0; a < numAtoms(); ++a)
-        if (atomFlags_[a] != other.atomFlags_[a]) ++diff.atoms;
+        if (atomFlags_[a] != other.atomFlags_[a] || perceivedCharge_[a] != other.perceivedCharge_[a]) ++diff.atoms;
 
     for (std::size_t r = 0; r < numResidues(); ++r)
         if (residues_[r].residueClass != other.residues_[r].residueClass) ++diff.residues;
@@ -305,6 +305,13 @@ void AnnotationWriter::setAtomFlag(AtomIndex atom, AtomFlag flag, bool on)
     if (atom >= topology_.numAtoms())
         throw MoleExcept(5020101, "ICCore::AnnotationWriter::setAtomFlag", "Unknown atom");
     topology_.atomFlags_[atom].set(flag, on);
+}
+
+void AnnotationWriter::setPerceivedCharge(AtomIndex atom, std::int8_t charge)
+{
+    if (atom >= topology_.numAtoms())
+        throw MoleExcept(5020102, "ICCore::AnnotationWriter::setPerceivedCharge", "Unknown atom");
+    topology_.perceivedCharge_[atom] = charge;
 }
 
 void AnnotationWriter::setResidueClass(ResidueIndex residue, ResidueClass residueClass, AnnotationSource source)
@@ -424,6 +431,7 @@ std::shared_ptr<const Topology> TopologyBuilder::build(const PerceptionPipeline&
     std::unique_ptr<Topology> topology = std::move(topology_);
     topology_.reset(new Topology());
     if (topology->moleculeStart_.empty()) topology->moleculeStart_.push_back(0);
+    topology->perceivedCharge_.assign(topology->numAtoms(), 0);
 
     topology->buildIndexes();
     topology->buildGroupIndex();

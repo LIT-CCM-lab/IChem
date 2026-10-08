@@ -15,6 +15,8 @@
 #include "headers/ICMole/molecule.h"
 #include "headers/ICMole/residu.h"
 #include "headers/ICPars/molereader.h"
+#include "headers/ICCore/topology_builder.h"
+#include "headers/ICPerceive/formal_charge.h"
 #include "headers/ICPharm/perception.h"
 #include "headers/ICPharm/rules.h"
 
@@ -211,6 +213,72 @@ void testEnvironment(const ICCore::Record& record)
     CHECK(expected.size() < sites.atoms(Feature::HYDROPHOBIC).size());
 }
 
+/**
+ * @brief Formal charges from the explicit valence, and the metal acceptors
+ * they give: sulfonamide N(-), thiolate S(-), ammonium N(+), neutral NH2
+ */
+void testCharges()
+{
+    using ICCore::AtomFlag;
+    using ICCore::BondOrder;
+
+    // S(=O)(=O)(C)N(-)H, plus C-S(-), plus N+H3-C, plus C-NH2 (neutral)
+    ICCore::TopologyBuilder builder;
+    const ICCore::ChainIndex chain = builder.addChain("A");
+    const ICCore::ResidueIndex residue = builder.addResidue("LIG", 1, chain);
+    std::size_t n = 0;
+    auto atom = [&](std::uint8_t z, const char* type) {
+        return builder.addAtom({"X" + std::to_string(n++), type, z, static_cast<std::int32_t>(n), 0.0, 0.0, residue});
+    };
+    const AtomIndex s = atom(16, "S.o2"), o1 = atom(8, "O.2"), o2 = atom(8, "O.2"), c = atom(6, "C.3");
+    const AtomIndex nAnion = atom(7, "N.3"), h1 = atom(1, "H");
+    builder.addBond(s, o1, BondOrder::DOUBLE);
+    builder.addBond(s, o2, BondOrder::DOUBLE);
+    builder.addBond(s, c, BondOrder::SINGLE);
+    builder.addBond(s, nAnion, BondOrder::SINGLE);
+    builder.addBond(nAnion, h1, BondOrder::SINGLE);
+    const AtomIndex c2 = atom(6, "C.3"), thiolate = atom(16, "S.3");
+    builder.addBond(c2, thiolate, BondOrder::SINGLE);
+    const AtomIndex ammonium = atom(7, "N.4"), c3 = atom(6, "C.3");
+    builder.addBond(ammonium, c3, BondOrder::SINGLE);
+    for (int k = 0; k < 3; ++k) builder.addBond(ammonium, atom(1, "H"), BondOrder::SINGLE);
+    const AtomIndex amine = atom(7, "N.3"), c4 = atom(6, "C.3");
+    builder.addBond(amine, c4, BondOrder::SINGLE);
+    for (int k = 0; k < 2; ++k) builder.addBond(amine, atom(1, "H"), BondOrder::SINGLE);
+    for (const AtomIndex o : {o1, o2})
+    {
+        ICCore::AtomFlags f;
+        f.set(AtomFlag::ACCEPTOR);
+        builder.setAtomFlags(o, f);
+    }
+
+    ICCore::PerceptionPipeline pipeline;
+    pipeline.add(std::make_shared<ICPerceive::FormalChargePerceiver>());
+    ICCore::Conformation conf(builder.numAtoms());
+    const auto top = builder.build(pipeline, &conf, {});
+
+    CHECK(top->perceivedCharge(nAnion) == -1);
+    CHECK(top->perceivedCharge(thiolate) == -1);
+    CHECK(top->perceivedCharge(ammonium) == 1);
+    CHECK(top->perceivedCharge(amine) == 0);
+    CHECK(top->perceivedCharge(s) == 0);   // valence 6: no charge
+    CHECK(top->perceivedCharge(o1) == 0);
+
+    const ICCore::SiteIndex sites(*top);
+    const PharmacophoreSet set = PerceptionRules::defaults().perceive(sites, conf);
+    CHECK(anchors(set, PharmacophoreType::METAL_ACCEPTOR) == std::vector<AtomIndex>{o1, o2, nAnion, thiolate});
+
+    // Without any hydrogen, no charge is perceived
+    ICCore::TopologyBuilder bare;
+    const ICCore::ChainIndex bareChain = bare.addChain("A");
+    const ICCore::ResidueIndex bareResidue = bare.addResidue("LIG", 1, bareChain);
+    const AtomIndex bareN = bare.addAtom({"N1", "N.3", 7, 1, 0.0, 0.0, bareResidue});
+    const AtomIndex bareC = bare.addAtom({"C1", "C.3", 6, 2, 0.0, 0.0, bareResidue});
+    bare.addBond(bareN, bareC, BondOrder::SINGLE);
+    ICCore::Conformation bareConf(2);
+    CHECK(bare.build(pipeline, &bareConf, {})->perceivedCharge(bareN) == 0);
+}
+
 }
 
 int main()
@@ -221,6 +289,7 @@ int main()
 
     try
     {
+        testCharges();
         for (const char* entry : {"1eou", "2rh1", "4d3j"})
         {
             const ICCore::Record receptor = readReceptor(PROTLIG + entry + "/protein.mol2");

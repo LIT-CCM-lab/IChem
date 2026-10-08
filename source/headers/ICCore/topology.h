@@ -111,6 +111,9 @@ public:
     ResidueIndex       atomResidue  (AtomIndex a) const { return atomResidue_[a]; }
     AtomFlags          atomFlags    (AtomIndex a) const { return atomFlags_[a]; }
 
+    /** @brief Formal charge perceived from the structure (0 when not perceived); formalCharge() is the input one */
+    std::int8_t        perceivedCharge(AtomIndex a) const { return perceivedCharge_[a]; }
+
     AtomView atom(AtomIndex a) const;
 
     ////////////////////////////// BONDS / GRAPH ///////////////////////////////
@@ -195,6 +198,7 @@ private:
     std::vector<double>       formalCharge_;
     std::vector<ResidueIndex> atomResidue_;
     std::vector<AtomFlags>    atomFlags_;
+    std::vector<std::int8_t>  perceivedCharge_;
 
     std::vector<Bond>         bonds_;
     std::vector<Residue>      residues_;

@@ -54,10 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     only metal coordination), and metal coordination is detected in both
     directions (a metal of the ligand file coordinated by receptor acceptors,
     credited to the coordinating residue): pi-cation bit lost on 3 pairs;
-  - no nitrogen-sulfur metal rule: a nitrogen coordinates a metal only when
-    it is typed as an acceptor. Metal bit lost on 5 pairs: zinc-sulfonamide
-    nitrogens typed N.3, 4 of them with a -1 charge, which the current atom
-    typing does not mark as acceptors (N.3 is never an acceptor);
+  - metal acceptors are the H-bond acceptors and the N, O and S atoms with a
+    negative formal charge, perceived from the explicit valence (e.g. a
+    deprotonated sulfonamide N, a thiolate), instead of the nitrogen-sulfur
+    rule (any N bonded to S, without minimum distance). Metal bit: 1 pair
+    lost (3BET, its sulfonamide is a neutral NH2 in the file), 3 pairs gained
+    (zinc thiolates of 2HB9, 5EVD, 5EVK);
   - `--newH`: the hydrophobic environment is a property of the receptor
     hydrophobic atoms, counted on heavy atoms only (ring centres no longer
     counted), for every hydrophobic contact of the atom (aromatic ring atom
