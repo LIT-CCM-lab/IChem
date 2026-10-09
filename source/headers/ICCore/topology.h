@@ -72,6 +72,13 @@ public:
 
     void appendRow(std::span<const std::uint32_t> values);
 
+    /** @brief Room for `rows` rows holding `values` values in all */
+    void reserve(std::size_t rows, std::size_t values)
+    {
+        offsets_.reserve(rows + 1);
+        values_.reserve(values);
+    }
+
     /** @brief Rows listing the items of each row, in item order (itemRow[i] = row of item i) */
     static IndexTable fromItemRows(std::span<const std::uint32_t> itemRow, std::size_t numRows);
 

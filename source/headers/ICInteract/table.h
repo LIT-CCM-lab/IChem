@@ -71,6 +71,11 @@ public:
 
     InteractionKind kind(std::size_t i) const { return kind_[i]; }
     double distance(std::size_t i) const { return distance_[i]; }
+    const SiteRef& siteA(std::size_t i) const { return a_[i]; }
+    const SiteRef& siteB(std::size_t i) const { return b_[i]; }
+
+    /** @brief Room for `rows` interactions */
+    void reserve(std::size_t rows);
 
     /** @brief Atoms of an ATOM_SET site */
     std::span<const AtomIndex> atomSet(std::uint32_t set) const { return atomSets_.row(set); }

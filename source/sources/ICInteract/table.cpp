@@ -35,6 +35,23 @@ Interaction InteractionTable::get(std::size_t i) const
     return interaction;
 }
 
+void InteractionTable::reserve(std::size_t rows)
+{
+    kind_.reserve(rows);
+    role_.reserve(rows);
+    a_.reserve(rows);
+    b_.reserve(rows);
+    anchorA_.reserve(rows);
+    anchorB_.reserve(rows);
+    distance_.reserve(rows);
+    angle_.reserve(rows);
+    hydrogen_.reserve(rows);
+    cx_.reserve(rows);
+    cy_.reserve(rows);
+    cz_.reserve(rows);
+    sources_.reserve(rows, rows);
+}
+
 std::uint32_t InteractionTable::addAtomSet(std::span<const AtomIndex> atoms)
 {
     atomSets_.appendRow(atoms);
@@ -62,10 +79,25 @@ std::size_t InteractionTable::append(const Interaction& interaction, std::span<c
 std::size_t InteractionTable::appendFrom(const InteractionTable& other, std::size_t i,
                                          std::span<const std::uint32_t> sources)
 {
-    Interaction interaction = other.get(i);
-    if (interaction.a.kind == SiteKind::ATOM_SET) interaction.a.index = addAtomSet(other.atomSet(interaction.a.index));
-    if (interaction.b.kind == SiteKind::ATOM_SET) interaction.b.index = addAtomSet(other.atomSet(interaction.b.index));
-    return append(interaction, sources);
+    SiteRef a = other.a_[i];
+    SiteRef b = other.b_[i];
+    if (a.kind == SiteKind::ATOM_SET) a.index = addAtomSet(other.atomSet(a.index));
+    if (b.kind == SiteKind::ATOM_SET) b.index = addAtomSet(other.atomSet(b.index));
+
+    kind_.push_back(other.kind_[i]);
+    role_.push_back(other.role_[i]);
+    a_.push_back(a);
+    b_.push_back(b);
+    anchorA_.push_back(other.anchorA_[i]);
+    anchorB_.push_back(other.anchorB_[i]);
+    distance_.push_back(other.distance_[i]);
+    angle_.push_back(other.angle_[i]);
+    hydrogen_.push_back(other.hydrogen_[i]);
+    cx_.push_back(other.cx_[i]);
+    cy_.push_back(other.cy_[i]);
+    cz_.push_back(other.cz_[i]);
+    sources_.appendRow(sources);
+    return kind_.size() - 1;
 }
 
 std::span<const AtomIndex> siteAtoms(const InteractionTable& table, const SiteRef& site,

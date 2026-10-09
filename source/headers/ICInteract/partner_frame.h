@@ -74,6 +74,12 @@ public:
      */
     std::span<const std::uint32_t> ringSystems() const;
 
+    /**
+     * @brief Aromatic ring pharmacophores having the atom as a member, in
+     * ring order (increasing pharmacophore index). Computed on first use.
+     */
+    std::span<const ICPharm::PharmacophoreIndex> ringsOfAtom(ICCore::AtomIndex atom) const;
+
 private:
     static std::size_t slot(PharmacophoreType type) { return static_cast<std::size_t>(type); }
 
@@ -85,6 +91,8 @@ private:
     mutable std::array<ICCore::PointGrid, ICPharm::NUM_PHARMACOPHORE_TYPES> grids_;
     mutable std::once_flag              systemsBuilt_;
     mutable std::vector<std::uint32_t>  ringSystems_;
+    mutable std::once_flag              ringsOfAtomBuilt_;
+    mutable ICCore::IndexTable          ringsOfAtom_;
 };
 
 /** @brief Atoms of each partner of a pair taking part in its interface */

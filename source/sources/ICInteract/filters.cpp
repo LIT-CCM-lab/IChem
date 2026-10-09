@@ -1,11 +1,12 @@
 #include "headers/ICInteract/filters.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <map>
-#include <sstream>
+#include <string_view>
 #include <tuple>
-#include <unordered_map>
 
 #include "headers/ICInteract/geometry.h"
 
@@ -16,55 +17,81 @@ using ICCore::Feature;
 using ICCore::ResidueIndex;
 using ICPharm::PharmacophoreSet;
 
+namespace
+{
+
+/** @brief `text` right-aligned in `width` characters, as std::setw pads it */
+void appendPadded(std::string& out, std::string_view text, std::size_t width)
+{
+    if (text.size() < width) out.append(width - text.size(), ' ');
+    out.append(text);
+}
+
+}
+
 std::string legacyResidueIdentifier(const ICCore::Topology& topology, ResidueIndex residue)
 {
     const ICCore::Residue& res = topology.residue(residue);
-    std::ostringstream oss;
-    oss.width(3); oss << res.name;
-    oss.width(4); oss << res.number;
-    oss << "-";
-    oss.width(2); oss << topology.chainName(res.chain);
-    return oss.str();
+    std::array<char, 16> number;
+    const auto end = std::to_chars(number.data(), number.data() + number.size(), res.number).ptr;
+
+    std::string identifier;
+    appendPadded(identifier, res.name, 3);
+    appendPadded(identifier, std::string_view(number.data(), static_cast<std::size_t>(end - number.data())), 4);
+    identifier += '-';
+    appendPadded(identifier, topology.chainName(res.chain), 2);
+    return identifier;
 }
 
 
 
 ///////////////////////// LEGACY HYDROPHOBIC SELECTION /////////////////////////
 
+namespace
+{
+
+/** @brief Position of an atom among the members of a pharmacophore */
+std::uint32_t memberRank(const PharmacophoreSet& set, PharmacophoreIndex p, AtomIndex atom)
+{
+    const auto members = set.members(p);
+    return static_cast<std::uint32_t>(std::find(members.begin(), members.end(), atom) - members.begin());
+}
+
+}
+
 InteractionTable LegacyHydrophobicSelection::apply(const InteractionTable& input, const PartnerFrame& a,
                                                    const PartnerFrame& b) const
 {
     const PharmacophoreSet& pa = a.pharmacophores();
     const PharmacophoreSet& pb = b.pharmacophores();
-    auto atomA = [&](std::size_t row) { return pa.anchor(input.get(row).a.index); };
-    auto atomB = [&](std::size_t row) { return pb.anchor(input.get(row).b.index); };
+    auto atomA = [&](std::size_t row) { return pa.anchor(input.siteA(row).index); };
+    auto atomB = [&](std::size_t row) { return pb.anchor(input.siteB(row).index); };
 
-    // Hydrophobic contacts, in (B atom, A atom) order, and by atom pair
+    // Hydrophobic contacts, in (B atom, A atom) order
     std::vector<std::size_t> contacts;
-    std::unordered_map<std::uint64_t, std::size_t> byPair;
     for (std::size_t i = 0; i < input.size(); ++i)
-    {
-        if (input.kind(i) != InteractionKind::HYDROPHOBIC) continue;
-        contacts.push_back(i);
-        byPair.emplace((static_cast<std::uint64_t>(atomA(i)) << 32) | atomB(i), i);
-    }
+        if (input.kind(i) == InteractionKind::HYDROPHOBIC) contacts.push_back(i);
 
     std::vector<std::size_t> selected;
     std::vector<std::uint8_t> used(input.size(), 0);
 
     // 1. Closest A atom of each A residue, for each B atom
+    std::vector<std::pair<ResidueIndex, std::size_t>> best;  // in A residue order
     for (std::size_t first = 0; first < contacts.size();)
     {
         const AtomIndex atom = atomB(contacts[first]);
         std::size_t last = first;
-        std::map<ResidueIndex, std::size_t> best;
+        best.clear();
         for (; last < contacts.size() && atomB(contacts[last]) == atom; ++last)
         {
             const std::size_t row = contacts[last];
             if (a.sites().features(atomA(row)).has(Feature::AROMATIC) && b.sites().features(atom).has(Feature::AROMATIC))
                 continue;
-            const auto [found, inserted] = best.emplace(a.topology().atomResidue(atomA(row)), row);
-            if (!inserted && input.distance(row) < input.distance(found->second)) found->second = row;
+            const ResidueIndex residue = a.topology().atomResidue(atomA(row));
+            const auto found = std::lower_bound(best.begin(), best.end(), residue,
+                                                [](const auto& entry, ResidueIndex r) { return entry.first < r; });
+            if (found == best.end() || found->first != residue) best.insert(found, {residue, row});
+            else if (input.distance(row) < input.distance(found->second)) found->second = row;
         }
 
         const std::string identifier = legacyResidueIdentifier(b.topology(), b.topology().atomResidue(atom));
@@ -77,20 +104,41 @@ InteractionTable LegacyHydrophobicSelection::apply(const InteractionTable& input
         first = last;
     }
 
-    // 2. Atom pairs of aromatic rings
-    for (const PharmacophoreIndex ringB : pb.ofType(PharmacophoreType::AROMATIC_RING))
-        for (const PharmacophoreIndex ringA : pa.ofType(PharmacophoreType::AROMATIC_RING))
-            for (const AtomIndex atomOfB : pb.members(ringB))
-                for (const AtomIndex atomOfA : pa.members(ringA))
-                {
-                    const auto found = byPair.find((static_cast<std::uint64_t>(atomOfA) << 32) | atomOfB);
-                    if (found == byPair.end() || used[found->second]) continue;
-                    selected.push_back(found->second);
-                    used[found->second] = 1;
-                }
+    // 2. Atom pairs of aromatic rings: for each B ring, A ring, B ring atom
+    // and A ring atom, in this order, the first contact of the two atoms.
+    // Only contacts can match: their (ring, ring, atom, atom) positions are
+    // listed, then visited in that order.
+    struct RingPair
+    {
+        std::array<std::uint32_t, 4> order;  // B ring, A ring, rank in the B ring, rank in the A ring
+        std::size_t                  row;
+    };
+    std::vector<RingPair> ringPairs;
+    for (const std::size_t row : contacts)
+    {
+        const AtomIndex atomOfA = atomA(row), atomOfB = atomB(row);
+        const auto ringsOfB = b.ringsOfAtom(atomOfB);
+        const auto ringsOfA = a.ringsOfAtom(atomOfA);
+        if (ringsOfB.empty() || ringsOfA.empty()) continue;
+        for (const PharmacophoreIndex ringB : ringsOfB)
+            for (const PharmacophoreIndex ringA : ringsOfA)
+                ringPairs.push_back({{ringB, ringA, memberRank(pb, ringB, atomOfB), memberRank(pa, ringA, atomOfA)}, row});
+    }
+    // Stable: of two contacts of the same atoms, the first one
+    std::stable_sort(ringPairs.begin(), ringPairs.end(),
+                     [](const RingPair& x, const RingPair& y) { return x.order < y.order; });
+    for (std::size_t k = 0; k < ringPairs.size(); ++k)
+    {
+        if (k > 0 && ringPairs[k].order == ringPairs[k - 1].order) continue;
+        const std::size_t row = ringPairs[k].row;
+        if (used[row]) continue;
+        selected.push_back(row);
+        used[row] = 1;
+    }
 
     // The selection replaces the hydrophobic contacts, at their place
     InteractionTable output;
+    output.reserve(input.size() - contacts.size() + selected.size());
     bool placed = false;
     for (std::size_t i = 0; i < input.size(); ++i)
     {
@@ -218,6 +266,7 @@ InteractionTable StackingMerge::apply(const InteractionTable& input, const Partn
 
     // Kept rows in order, the merged stackings after the last stacking
     InteractionTable output;
+    output.reserve(input.size() + merged.size());
     for (std::size_t i = 0; i < input.size(); ++i)
     {
         if (!hidden[i])
@@ -243,84 +292,142 @@ InteractionTable StackingMerge::apply(const InteractionTable& input, const Partn
 InteractionTable HydrophobicClustering::apply(const InteractionTable& input, const PartnerFrame& a,
                                               const PartnerFrame& b) const
 {
+    // Entries: the input rows, then the merged contacts. A merged contact
+    // comes from two entries (parents): its sources are theirs, in order.
+    constexpr std::uint32_t NONE = ICCore::NO_INDEX;
     struct Entry
     {
-        Interaction                interaction;
-        long                       mergedTo = -1;
-        std::vector<std::uint32_t> sources;
+        Interaction   interaction;
+        long          mergedTo = -1;
+        std::uint32_t parentA  = NONE;
+        std::uint32_t parentB  = NONE;
     };
 
-    std::vector<Entry> list;
-    list.reserve(input.size());
-    std::size_t lastHydrophobic = input.size();
-    for (std::size_t i = 0; i < input.size(); ++i)
+    const std::size_t numRows = input.size();
+    std::vector<Entry> list(numRows);
+    std::vector<std::uint32_t> active;  // hydrophobic entries not merged yet, in entry order
+    std::size_t lastHydrophobic = numRows;
+    for (std::size_t i = 0; i < numRows; ++i)
     {
-        list.push_back({input.get(i), -1, {static_cast<std::uint32_t>(i)}});
-        if (input.kind(i) == InteractionKind::HYDROPHOBIC) lastHydrophobic = i;
+        if (input.kind(i) != InteractionKind::HYDROPHOBIC) continue;
+        list[i].interaction = input.get(i);
+        active.push_back(static_cast<std::uint32_t>(i));
+        lastHydrophobic = i;
     }
 
     auto pointA = [&](const Entry& e) { return a.pharmacophores().point(e.interaction.a.index); };
     auto pointB = [&](const Entry& e) { return b.pharmacophores().point(e.interaction.b.index); };
 
+    // Contacts with centres closer than 1 Angstrom merge, round after round
+    // until none does. Pairs (i, j > i) of the entries not merged at the
+    // start of the round are tried in entry order (an entry merged in an
+    // earlier round never merges again).
+    constexpr double MAX_DIFF = 1.1;  // distanceWithin bound
+    std::vector<double> cx;
+    std::vector<Entry> fresh;
+    std::vector<std::uint32_t> next;
     bool modified = true;
     while (modified)
     {
         modified = false;
-        std::vector<Entry> fresh;
+        fresh.clear();
         const std::size_t origSize = list.size();
-        for (std::size_t i = 0; i < list.size(); ++i)
-        {
-            if (list[i].interaction.kind != InteractionKind::HYDROPHOBIC || list[i].mergedTo != -1) continue;
+        const std::size_t numActive = active.size();
+        cx.resize(numActive);
+        for (std::size_t k = 0; k < numActive; ++k) cx[k] = list[active[k]].interaction.center.x;
 
-            const std::size_t sizeList = list.size();
-            for (std::size_t j = i + 1; j < sizeList; ++j)
+        auto tryMerge = [&](std::uint32_t i, std::uint32_t j) {
+            Entry& pi = list[i];
+            Entry& pj = list[j];
+            if (pj.mergedTo != -1) return;
+            if (distanceWithin(pi.interaction.center, pj.interaction.center, MAX_DIFF) > 1) return;
+
+            modified = true;
+            const long n = static_cast<long>(origSize + fresh.size());
+            const Vec3 centre = midpoint(pj.interaction.center, pi.interaction.center);
+
+            Entry m;
+            m.interaction.kind     = InteractionKind::HYDROPHOBIC;
+            m.interaction.a        = distanceBetween(centre, pointA(pi)) < distanceBetween(centre, pointA(pj))
+                                   ? pi.interaction.a : pj.interaction.a;
+            m.interaction.b        = distanceBetween(centre, pointB(pi)) < distanceBetween(centre, pointB(pj))
+                                   ? pi.interaction.b : pj.interaction.b;
+            m.interaction.anchorA  = m.interaction.a.index;
+            m.interaction.anchorB  = m.interaction.b.index;
+            m.interaction.center   = centre;
+            m.interaction.distance = pi.interaction.distance < pj.interaction.distance
+                                   ? pi.interaction.distance : pj.interaction.distance;
+            m.parentA = i;
+            m.parentB = j;
+            fresh.push_back(m);
+
+            // pi may already be merged earlier in this round: its group follows
+            if (pi.mergedTo != -1)
             {
-                Entry& pi = list[i];
-                Entry& pj = list[j];
-                if (pj.interaction.kind != InteractionKind::HYDROPHOBIC || pj.mergedTo != -1) continue;
-                if (distanceWithin(pi.interaction.center, pj.interaction.center, 1.1) > 1) continue;
+                const long previous = pi.mergedTo;
+                for (const std::uint32_t k : active)
+                    if (list[k].mergedTo == previous) list[k].mergedTo = n;
+            }
+            pi.mergedTo = n;
+            pj.mergedTo = n;
+        };
 
-                modified = true;
-                const long n = static_cast<long>(origSize + fresh.size());
-                const Vec3 centre = midpoint(pj.interaction.center, pi.interaction.center);
-
-                Entry m;
-                m.interaction.kind     = InteractionKind::HYDROPHOBIC;
-                m.interaction.a        = distanceBetween(centre, pointA(pi)) < distanceBetween(centre, pointA(pj))
-                                       ? pi.interaction.a : pj.interaction.a;
-                m.interaction.b        = distanceBetween(centre, pointB(pi)) < distanceBetween(centre, pointB(pj))
-                                       ? pi.interaction.b : pj.interaction.b;
-                m.interaction.anchorA  = m.interaction.a.index;
-                m.interaction.anchorB  = m.interaction.b.index;
-                m.interaction.center   = centre;
-                m.interaction.distance = pi.interaction.distance < pj.interaction.distance
-                                       ? pi.interaction.distance : pj.interaction.distance;
-                m.sources = pi.sources;
-                m.sources.insert(m.sources.end(), pj.sources.begin(), pj.sources.end());
-                fresh.push_back(std::move(m));
-
-                // pi may already be merged earlier in this loop: its group follows
-                if (pi.mergedTo != -1)
-                {
-                    const long previous = pi.mergedTo;
-                    for (Entry& k : list)
-                        if (k.mergedTo == previous) k.mergedTo = n;
-                }
-                pi.mergedTo = n;
-                pj.mergedTo = n;
+        for (std::size_t hi = 0; hi < numActive; ++hi)
+        {
+            const std::uint32_t i = active[hi];
+            if (list[i].mergedTo != -1) continue;
+            const double xi = cx[hi];
+            for (std::size_t hj = hi + 1; hj < numActive; ++hj)
+            {
+                // First test of distanceWithin, on the same difference: no merge
+                const double dx = xi - cx[hj];
+                if (dx > MAX_DIFF || dx < -MAX_DIFF) continue;
+                tryMerge(i, active[hj]);
             }
         }
-        for (Entry& e : fresh) list.push_back(std::move(e));
+
+        // Next round: the entries still single, then the merged ones
+        next.clear();
+        for (const std::uint32_t e : active)
+            if (list[e].mergedTo == -1) next.push_back(e);
+        for (const Entry& e : fresh)
+        {
+            next.push_back(static_cast<std::uint32_t>(list.size()));
+            list.push_back(e);
+        }
+        active.swap(next);
     }
+
+    // Sources of an entry: its row, or those of its parents
+    std::vector<std::uint32_t> sources;
+    auto collect = [&](auto& self, std::uint32_t e) -> void {
+        if (e < numRows)
+        {
+            sources.push_back(e);
+            return;
+        }
+        self(self, list[e].parentA);
+        self(self, list[e].parentB);
+    };
 
     // Kept rows in order, the merged contacts after the last hydrophobic contact
     InteractionTable output;
-    for (std::size_t i = 0; i < input.size(); ++i)
+    output.reserve(list.size());
+    for (std::size_t i = 0; i < numRows; ++i)
     {
-        if (list[i].mergedTo == -1) output.appendFrom(input, i, list[i].sources);
+        if (list[i].mergedTo == -1)
+        {
+            const auto source = static_cast<std::uint32_t>(i);
+            output.appendFrom(input, i, {&source, 1});
+        }
         if (i != lastHydrophobic) continue;
-        for (std::size_t k = input.size(); k < list.size(); ++k)
-            if (list[k].mergedTo == -1) output.append(list[k].interaction, list[k].sources);
+        for (std::size_t k = numRows; k < list.size(); ++k)
+        {
+            if (list[k].mergedTo != -1) continue;
+            sources.clear();
+            collect(collect, static_cast<std::uint32_t>(k));
+            output.append(list[k].interaction, sources);
+        }
     }
     return output;
 }

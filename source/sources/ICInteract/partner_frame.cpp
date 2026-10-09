@@ -55,6 +55,24 @@ std::span<const std::uint32_t> PartnerFrame::ringSystems() const
     return ringSystems_;
 }
 
+std::span<const ICPharm::PharmacophoreIndex> PartnerFrame::ringsOfAtom(AtomIndex atom) const
+{
+    std::call_once(ringsOfAtomBuilt_, [&]() {
+        // Ring of each (atom, ring) membership, grouped by atom in ring order
+        std::vector<std::uint32_t> offsets(topology().numAtoms() + 1, 0);
+        const auto rings = pharmacophores_.ofType(PharmacophoreType::AROMATIC_RING);
+        for (const ICPharm::PharmacophoreIndex r : rings)
+            for (const AtomIndex a : pharmacophores_.members(r)) ++offsets[a + 1];
+        for (std::size_t k = 1; k < offsets.size(); ++k) offsets[k] += offsets[k - 1];
+        std::vector<std::uint32_t> values(offsets.back());
+        std::vector<std::uint32_t> next(offsets.begin(), offsets.end() - 1);
+        for (const ICPharm::PharmacophoreIndex r : rings)
+            for (const AtomIndex a : pharmacophores_.members(r)) values[next[a]++] = r;
+        ringsOfAtom_ = ICCore::IndexTable::fromParts(std::move(offsets), std::move(values));
+    });
+    return ringsOfAtom_.row(atom);
+}
+
 namespace
 {
 
