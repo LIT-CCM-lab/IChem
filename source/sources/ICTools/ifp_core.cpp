@@ -1,4 +1,5 @@
 #include "headers/ICTools/ifp_core.hpp"
+#include "headers/ICCore/error.h"
 
 #include <cmath>
 #include <iostream>
@@ -12,7 +13,7 @@
 #include "headers/ICPerceive/pipeline.h"
 
 using namespace std;
-using namespace ICMole;
+using ICCore::Error;
 
 namespace IFPInternal {
 
@@ -65,20 +66,14 @@ ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
     // Only the kinds of the fingerprint profile
     settings.kinds = 0;
     for (int bit = 0; bit < 11; ++bit)
-        if (ifpBitActive(options.bitMask, bit))
+        if (bitActive(options.bitMask, bit))
             settings.kinds |= 1u << static_cast<unsigned>(ICInteract::legacyBitKind(bit));
 
     // Legacy selections, unless every interaction is asked for (--raw)
     settings.legacyHydrophobicSelection = !options.rawInteractions;
     settings.clusterHydrophobic         = !options.rawInteractions;
     settings.stackMerge                 = ICInteract::StackMerge::NONE;
-    if (!options.rawInteractions || options.stackMergeGiven) {
-        switch (options.stackMerge) {
-            case StackMerge::NONE:    settings.stackMerge = ICInteract::StackMerge::NONE;    break;
-            case StackMerge::CLOSEST: settings.stackMerge = ICInteract::StackMerge::CLOSEST; break;
-            case StackMerge::CENTER:  settings.stackMerge = ICInteract::StackMerge::CENTER;  break;
-        }
-    }
+    if (!options.rawInteractions || options.stackMergeGiven) settings.stackMerge = options.stackMerge;
     return settings;
 }
 
@@ -107,7 +102,7 @@ bool isMol2(const std::string& path) {
 ICCore::Record legacyReceptor(const std::string& path) {
     std::optional<ICCore::Record> record = ICLegacyBridge::readLegacyReceptor(path);
     if (!record) {
-        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
+        throw Error(9020102, "IChem::IFP", "No protein found in " + path);
     }
     return std::move(*record);
 }
@@ -126,7 +121,7 @@ ICCore::Record InputReader::receptor(const std::string& path) const {
     if (!isMol2(path)) return legacyReceptor(path);
     ICCore::Record record = ICIO::readMol2Receptor(path, pipeline_.get(), options_, diagnostics_.get());
     if (record.topology->numAtoms() == 0) {
-        throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
+        throw Error(9020102, "IChem::IFP", "No protein found in " + path);
     }
     return record;
 }
@@ -194,7 +189,7 @@ void loadLigands(const InputReader& reader,
     }
 
     if (refs.empty()) {
-        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in the -l files");
+        throw Error(9020102, "IChem::IFP", "No ligand found in the -l files");
     }
 }
 
@@ -236,7 +231,7 @@ std::string residueLabel(const ICCore::Topology& topology, ICCore::ResidueIndex 
 
 Layout buildLayout(std::vector<ReceptorEntity>& receptors, const IFPOptions& options) {
     Layout layout;
-    layout.bitsPerResidue = ifpBitsPerResidue(options.bitMask);
+    layout.bitsPerResidue = bitsPerResidue(options.bitMask);
 
     using ResidueKey = std::tuple<std::string, int, std::string, std::size_t>;
     std::map<ResidueKey, std::size_t> positions;
@@ -299,21 +294,17 @@ IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInterac
     const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
 
     IFPResult result;
-    const std::size_t size = layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue);
-    result.fp = Fingerprint(static_cast<unsigned int>(size));
-    result.bits.assign(size, '0');
+    result.bits.assign(layout.numResidues * static_cast<std::size_t>(layout.bitsPerResidue), '0');
 
     for (std::size_t row = 0; row < table.size(); ++row) {
         const ICInteract::Interaction it = table.get(row);
 
         const int bit = ICInteract::legacyBit(it.kind, it.role, ICInteract::Side::A);
-        if (!ifpBitActive(options_.bitMask, bit)) continue;
+        if (!bitActive(options_.bitMask, bit)) continue;
 
         const std::size_t position = receptor.layoutPosition[recPharm.residue(it.anchorA)];
         if (position != NO_POSITION) {
-            const std::size_t index = position * static_cast<std::size_t>(layout.bitsPerResidue) + static_cast<std::size_t>(bit);
-            result.fp.bitOn(static_cast<unsigned int>(index));
-            result.bits[index] = '1';
+            result.bits[position * static_cast<std::size_t>(layout.bitsPerResidue) + static_cast<std::size_t>(bit)] = '1';
         }
 
         const auto receptorSide = ICInteract::siteAtoms(table, it.a, recPharm);
@@ -372,10 +363,10 @@ std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const
 
     std::vector<IFPEntry> entries;
     for (LigandIFP& ligand : receptor.fingerprints(ligandFile))
-        entries.push_back(IFPEntry{ligand.name, ligand.result.fp, receptor.definition()});
+        entries.push_back(IFPEntry{ligand.name, receptor.definition(), ligand.result.bits});
 
     if (entries.empty()) {
-        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
+        throw Error(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
     }
     return entries;
 }

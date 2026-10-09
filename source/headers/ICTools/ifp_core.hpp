@@ -16,7 +16,6 @@
 #include "headers/ICCore/sites.h"
 #include "headers/ICCore/sources.h"
 #include "headers/ICInteract/pipeline.h"
-#include "headers/ICMole/fingerprint.h"
 #include "headers/ICPharm/perception.h"
 #include "headers/ICTools/ifp_engine.hpp"
 
@@ -118,8 +117,7 @@ struct IFPRow {
 /** @brief Interactions and fingerprint of one (receptor conformation, ligand conformation) pair */
 struct IFPResult {
     std::vector<IFPRow> rows;
-    ICMole::Fingerprint fp;
-    std::string         bits;  // fp as '0' / '1' characters (Fingerprint::toString)
+    std::string         bits;  // '0' / '1' characters
 };
 
 /**

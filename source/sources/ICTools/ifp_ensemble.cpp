@@ -1,4 +1,5 @@
 #include "headers/ICTools/ifp_ensemble.hpp"
+#include "headers/ICCore/error.h"
 #include "headers/ICTools/ifp_core.hpp"
 
 #include <algorithm>
@@ -21,7 +22,7 @@
 #include "headers/ICCore/version.h"
 
 using namespace std;
-using namespace ICMole;
+using ICCore::Error;
 
 namespace IFPInternal {
 
@@ -172,7 +173,7 @@ void writeComplex(const std::filesystem::path& directory,
     const std::filesystem::path listingPath = directory / (name + ".txt");
     std::ofstream listing(listingPath);
     if (!listing) {
-        throw MoleExcept(9020108, "IChem::IFP", "Cannot write " + listingPath.string());
+        throw Error(9020108, "IChem::IFP", "Cannot write " + listingPath.string());
     }
     listing << "# IChem " << ICHEM_VERSION << " IFP\n"
             << "# mode\t" << mode << '\n'
@@ -193,7 +194,7 @@ void writeComplex(const std::filesystem::path& directory,
     const std::filesystem::path bitsPath = directory / (name + ".bits");
     std::ofstream bits(bitsPath);
     if (!bits) {
-        throw MoleExcept(9020108, "IChem::IFP", "Cannot write " + bitsPath.string());
+        throw Error(9020108, "IChem::IFP", "Cannot write " + bitsPath.string());
     }
     for (const std::string& line : output.bits) bits << line << '\n';
 }
@@ -228,18 +229,18 @@ EnsembleInputs parseEnsembleInputs(const std::vector<std::string>& inputValues) 
         }
         else if (token == "-o") {
             if (directoryGiven) {
-                throw MoleExcept(9020101, "IChem::IFP", "Option -o given twice");
+                throw Error(9020101, "IChem::IFP", "Option -o given twice");
             }
             directoryGiven  = true;
             expectDirectory = true;
             list = nullptr;
         }
         else if (!token.empty() && token[0] == '-') {
-            throw MoleExcept(9020101, "IChem::IFP",
+            throw Error(9020101, "IChem::IFP",
                              "Unknown IFP input option " + token + " (expected -r, -l or -o)");
         }
         else if (list == nullptr) {
-            throw MoleExcept(9020101, "IChem::IFP", "File " + token + " given outside of the -r / -l lists");
+            throw Error(9020101, "IChem::IFP", "File " + token + " given outside of the -r / -l lists");
         }
         else {
             list->push_back(token);
@@ -247,13 +248,13 @@ EnsembleInputs parseEnsembleInputs(const std::vector<std::string>& inputValues) 
     }
 
     if (expectDirectory) {
-        throw MoleExcept(9020101, "IChem::IFP", "Option -o requires a directory");
+        throw Error(9020101, "IChem::IFP", "Option -o requires a directory");
     }
     if (inputs.receptorFiles.empty()) {
-        throw MoleExcept(9020101, "IChem::IFP", "No receptor file given (-r)");
+        throw Error(9020101, "IChem::IFP", "No receptor file given (-r)");
     }
     if (inputs.ligandFiles.empty()) {
-        throw MoleExcept(9020101, "IChem::IFP", "No ligand file given (-l)");
+        throw Error(9020101, "IChem::IFP", "No ligand file given (-l)");
     }
     return inputs;
 }
@@ -271,7 +272,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     loadLigands(reader, inputs.ligandFiles, registry, ligands, ligandRefs);
 
     if (options.pairing == Pairing::PAIRED && receptorRefs.size() != ligandRefs.size()) {
-        throw MoleExcept(9020107, "IChem::IFP",
+        throw Error(9020107, "IChem::IFP",
                          "-multi paired needs as many receptor structures (" + std::to_string(receptorRefs.size())
                          + ") as ligand conformations (" + std::to_string(ligandRefs.size()) + ")");
     }
@@ -346,7 +347,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
         std::filesystem::create_directories(directory);
     }
     catch (const std::filesystem::filesystem_error& e) {
-        throw MoleExcept(9020108, "IChem::IFP", "Cannot create " + inputs.outputDir + ": " + e.what());
+        throw Error(9020108, "IChem::IFP", "Cannot create " + inputs.outputDir + ": " + e.what());
     }
 
     const std::string mode = modeName(receptorRefs.size(), ligandRefs.size(), options.pairing)

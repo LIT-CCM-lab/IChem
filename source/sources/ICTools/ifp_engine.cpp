@@ -1,14 +1,48 @@
 #include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICCore/error.h"
 
-#include "headers/ICMole/similarity.h"
 #include <sstream>
 #include <cctype>
 #include <cstdlib>
 
+
 using namespace std;
-using namespace ICMole;
+using ICCore::Error;
 
 namespace IFPInternal {
+
+short bitsPerResidue(unsigned bitMask) {
+    return (bitMask & OLD_LAYOUT_FLAG) != 0u ? 7 : 11;
+}
+
+bool bitActive(unsigned bitMask, int bit) {
+    const unsigned interactionBits = bitMask & ~OLD_LAYOUT_FLAG;
+    return bit >= 0 && bit < bitsPerResidue(bitMask) && (interactionBits & (1u << bit)) != 0u;
+}
+
+double tanimoto(const std::string& reference, const std::string& compared) {
+    if (reference.size() != compared.size()) {
+        throw Error(1140201, "Similarity::Tanimoto", "Reference and comparison fingerprint are not the same size");
+    }
+    double onlyReference = 0, onlyCompared = 0, both = 0;
+    for (std::size_t k = 0; k < reference.size(); ++k) {
+        const bool r = reference[k] != '0';
+        const bool c = compared[k] != '0';
+        if (r && !c) onlyReference += 1;
+        if (!r && c) onlyCompared += 1;
+        if (r && c)  both += 1;
+    }
+    if (onlyReference + onlyCompared + both == 0) return 0;
+    return both / (onlyReference + onlyCompared + both);
+}
+
+ICInteract::StackMerge parseStackMerge(const std::string& value) {
+    if (value == "center")  return ICInteract::StackMerge::CENTER;
+    if (value == "closest") return ICInteract::StackMerge::CLOSEST;
+    if (value == "noMerge") return ICInteract::StackMerge::NONE;
+    throw Error(3020102, "Interactions::parseStackMerge",
+                     "-mergeStack value must be 'closest' or 'noMerge' (default: center), got '" + value + "'");
+}
 
 // Numeric parser
 static double parseIFPNumeric(const std::string& value, const std::string& optName) {
@@ -16,7 +50,7 @@ static double parseIFPNumeric(const std::string& value, const std::string& optNa
     if (value.empty()) {
         std::ostringstream oss;
         oss << "Option " << optName << " requires a numeric value";
-        throw MoleExcept(9020101, "IChem::IFP", oss.str());
+        throw Error(9020101, "IChem::IFP", oss.str());
     }
 
     std::size_t i = 0;
@@ -28,7 +62,7 @@ static double parseIFPNumeric(const std::string& value, const std::string& optNa
         if (i == n) {
             std::ostringstream oss;
             oss << "Option " << optName << " has an invalid numeric value: " << value;
-            throw MoleExcept(9020101, "IChem::IFP", oss.str());
+            throw Error(9020101, "IChem::IFP", oss.str());
         }
     }
 
@@ -41,7 +75,7 @@ static double parseIFPNumeric(const std::string& value, const std::string& optNa
     if (!hasDigitsBeforeDot) {
         std::ostringstream oss;
         oss << "Option " << optName << " has an invalid numeric value (expected digits before decimal point): " << value;
-        throw MoleExcept(9020101, "IChem::IFP", oss.str());
+        throw Error(9020101, "IChem::IFP", oss.str());
     }
 
     int  decCount = 0;
@@ -57,20 +91,20 @@ static double parseIFPNumeric(const std::string& value, const std::string& optNa
         if (decCount == 0) {
             std::ostringstream oss;
             oss << "Option " << optName << " has an invalid numeric value (expected digits after decimal point): " << value;
-            throw MoleExcept(9020101, "IChem::IFP", oss.str());
+            throw Error(9020101, "IChem::IFP", oss.str());
         }
 
         if (i < n && std::isdigit(static_cast<unsigned char>(value[i]))) {
             std::ostringstream oss;
             oss << "Option " << optName << " accepts at most 3 digits after the decimal point: " << value;
-            throw MoleExcept(9020101, "IChem::IFP", oss.str());
+            throw Error(9020101, "IChem::IFP", oss.str());
         }
     }
 
     if (i != n) {
         std::ostringstream oss;
         oss << "Option " << optName << " has an invalid numeric value: " << value;
-        throw MoleExcept(9020101, "IChem::IFP", oss.str());
+        throw Error(9020101, "IChem::IFP", oss.str());
     }
 
     return std::stod(value);
@@ -95,7 +129,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
 
     auto selectProfile = [&](Profile p, const std::string& name) {
         if (profile != Profile::None) {
-            throw MoleExcept(9020101, "IChem::IFP", "Options --all, --weakh, --picat, --metal, --basic and --old are mutually exclusive");
+            throw Error(9020101, "IChem::IFP", "Options --all, --weakh, --picat, --metal, --basic and --old are mutually exclusive");
         }
         profile = p;
         options.profileName = name.substr(2);
@@ -110,7 +144,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         // Generic options
         if (key == "-name") {
             if (!hasValue || value.empty()) {
-                throw MoleExcept(9020101, "IChem::IFP", "Option -name requires a non-empty value");
+                throw Error(9020101, "IChem::IFP", "Option -name requires a non-empty value");
             }
             options.fingerprintName = value;
         }
@@ -128,16 +162,16 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         }
         else if (key == "-mergeStack") {
             if (!hasValue) {
-                throw MoleExcept(9020101, "IChem::IFP", "Option -mergeStack requires a value: closest or noMerge");
+                throw Error(9020101, "IChem::IFP", "Option -mergeStack requires a value: closest or noMerge");
             }
-            options.stackMerge = Interactions::parseStackMerge(value);
+            options.stackMerge = parseStackMerge(value);
             options.stackMergeGiven = true;
         }
         else if (key == "-threads") {
             char* end = nullptr;
             const long n = std::strtol(value.c_str(), &end, 10);
             if (value.empty() || *end != '\0' || n < 0 || n > 4096) {
-                throw MoleExcept(9020101, "IChem::IFP", "Option -threads requires a number of threads (0: all cores)");
+                throw Error(9020101, "IChem::IFP", "Option -threads requires a number of threads (0: all cores)");
             }
             options.threads = static_cast<unsigned>(n);
         }
@@ -149,7 +183,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
                 options.pairing = Pairing::PAIRED;
             }
             else {
-                throw MoleExcept(9020101, "IChem::IFP", "Option -multi requires a value: cross or paired");
+                throw Error(9020101, "IChem::IFP", "Option -multi requires a value: cross or paired");
             }
             options.pairingGiven = true;
         }
@@ -276,7 +310,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
                 << "--all, --basic, --weakh, --picat, --metal, --old, "
                 << "--solvent, --cofactor, --newH, --raw, -mergeStack, -multi, -threads, "
                 << "-name, -D_*, -d_*, -a_*, -at_*";
-            throw MoleExcept(9020101, "IChem::IFP", oss.str());
+            throw Error(9020101, "IChem::IFP", oss.str());
         }
     }
 
@@ -302,11 +336,10 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     constexpr unsigned MASK_METAL  = BIT_METAL;
     constexpr unsigned MASK_ALL    = MASK_BASE | MASK_PIC | MASK_METAL | MASK_WEAKH;
 
-    constexpr unsigned FLAG_OLD_LAYOUT = 1u << 31;
 
     switch (profile) {
         case Profile::None:
-            throw MoleExcept(9020101, "IChem::IFP", "You must specify one of --all, --basic, --weakh, --picat, --metal or --old");
+            throw Error(9020101, "IChem::IFP", "You must specify one of --all, --basic, --weakh, --picat, --metal or --old");
         case Profile::Basic:
             options.bitMask = MASK_BASE;
             break;
@@ -323,7 +356,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             options.bitMask = MASK_METAL;
             break;
         case Profile::Old:
-            options.bitMask = MASK_BASE | FLAG_OLD_LAYOUT;
+            options.bitMask = MASK_BASE | OLD_LAYOUT_FLAG;
             break;
     }
 
@@ -337,7 +370,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             oss << "For " << label
                 << " minimal distance (" << minVal
                 << ") is greater than maximal distance (" << maxVal << ")";
-            throw MoleExcept(9020101, "IChem::IFP", oss.str());
+            throw Error(9020101, "IChem::IFP", oss.str());
         }
     };
 

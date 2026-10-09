@@ -5,19 +5,33 @@
 #include <vector>
 
 #include "headers/ICCore/perception.h"
+#include "headers/ICInteract/settings.h"
 #include "headers/ICTools/ifp_module.hpp"
-#include "headers/ICCalcs/interaction.h"
-#include "ichemo.h"
 
 namespace IFPInternal {
 
 // Reuse the same OptionMap as the CLI module
 using OptionMap = IFPModule::OptionMap;
 
-using ICMole::Interactions;
-using ICMole::InterResults;
-using ICMole::Molecule;
-using ICMole::Fingerprint;
+// Bit mask of the IFP options: bit k (0..10) for the interaction bit k of a
+// residue, and this flag for the "old" 7-bit layout (--old)
+inline constexpr unsigned OLD_LAYOUT_FLAG = 1u << 31;
+
+/** @brief Bits per residue of the layout: 7 ("old" layout) or 11 */
+short bitsPerResidue(unsigned bitMask);
+
+/** @brief Bit of the profile, and within the layout */
+bool bitActive(unsigned bitMask, int bit);
+
+/**
+ * @brief Tanimoto coefficient of two bitstrings ('0' / '1'): bits set in
+ * both over bits set in either, 0 when none is set
+ * @throw ICCore::Error 1140201 when the sizes differ
+ */
+double tanimoto(const std::string& reference, const std::string& compared);
+
+/** @brief -mergeStack value: "center", "closest" or "noMerge" */
+ICInteract::StackMerge parseStackMerge(const std::string& value);
 
 // Threshold overrides
 struct InteractionOverrides {
@@ -80,7 +94,7 @@ struct IFPOptions {
     unsigned bitMask = 0;
 
     // Redundant fused-ring stacking handling (-mergeStack), merged by default
-    ICMole::StackMerge stackMerge = ICMole::StackMerge::CENTER;
+    ICInteract::StackMerge stackMerge = ICInteract::StackMerge::CENTER;
     bool stackMergeGiven = false;
 
     // Ensemble mode: every interaction found, without the legacy hydrophobic
@@ -94,8 +108,8 @@ struct IFPOptions {
 // One ligand IFP result
 struct IFPEntry {
     std::string name;
-    Fingerprint fp;
-    std::string fpString;
+    std::string residues;  // IFP definition of the receptor
+    std::string bits;      // '0' / '1' characters
 };
 
 // Parse CLI options into IFPOptions

@@ -1,11 +1,7 @@
 #include "headers/ICTools/ifp_api.hpp"
+#include "headers/ICCore/error.h"
 #include "headers/ICTools/ifp_core.hpp"
 #include "headers/ICTools/ifp_engine.hpp"
-#include "headers/ICMole/moledata.h"
-
-#include "headers/ICCalcs/interaction.h"
-#include "headers/ICMole/similarity.h"
-#include "ichemo.h"
 
 #include <stdexcept> // std::runtime_error
 #include <sstream>
@@ -13,7 +9,7 @@
 #include <cmath>
 
 using namespace std;
-using namespace ICMole;
+using ICCore::Error;
 
 namespace {
 
@@ -184,7 +180,7 @@ static std::vector<IFPAPI::LigandInteractions> computeInteractionsForLigandFile(
         results.push_back(buildLigandInteractions(ligand, receptor.topology()));
 
     if (results.empty()) {
-        throw MoleExcept(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
+        throw Error(9020102, "IChem::IFP", "No ligand found in " + ligandFile);
     }
     return results;
 }
@@ -198,8 +194,8 @@ static std::vector<IFPAPI::LigandFingerprint> buildLigandFingerprints(const std:
     for (const auto& entry : entries) {
         IFPAPI::LigandFingerprint ligandFingerprint;
         ligandFingerprint.ligand_name = entry.name;
-        ligandFingerprint.residues = entry.fpString;
-        ligandFingerprint.bitstring = entry.fp.toString();
+        ligandFingerprint.residues = entry.residues;
+        ligandFingerprint.bitstring = entry.bits;
         out.push_back(std::move(ligandFingerprint));
     }
 
@@ -216,7 +212,7 @@ std::vector<LigandInteractions> compute_ifp_interactions(const std::string& prot
         auto options = makeIFPOptionsFromConfig(cfg);
         return computeInteractionsForLigandFile(protein_file, ligand_file, options);
     }
-    catch (MoleExcept& e) {
+    catch (Error& e) {
         e.addTrace("IFPAPI::compute_ifp_interactions");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
@@ -234,7 +230,7 @@ std::vector<LigandFingerprint> compute_ifp_fingerprints(const std::string& prote
         auto entries = computeIFPsFromFiles(protein_file, ligand_file, options);
         return buildLigandFingerprints(entries);
     }
-    catch (MoleExcept& e) {
+    catch (Error& e) {
         e.addTrace("IFPAPI::compute_ifp_fingerprints");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
@@ -256,31 +252,26 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
         std::vector<TanimotoScore> scores;
         scores.reserve(dockedEntries.size() * refEntries.size());
 
-        Similarity sims(false);
-
         for (const auto& d : dockedEntries) {
             for (const auto& r : refEntries) {
 
                 // Safety: ensure fingerprints are compatible
-                if (d.fpString.size() != r.fpString.size()) {
-                    throw MoleExcept(9020105,"IChem::IFP","Cannot compare fingerprints with different sizes");
+                if (d.residues.size() != r.residues.size()) {
+                    throw Error(9020105,"IChem::IFP","Cannot compare fingerprints with different sizes");
                 }
-
-                sims.setRef(r.fp);   // REF
-                sims.setComp(d.fp);  // DOCKED
 
                 TanimotoScore ts;
                 // Docked side
                 ts.ligand = d.name;
-                ts.ligand_residues = d.fpString;
-                ts.ligand_bitstring = d.fp.toString();
+                ts.ligand_residues = d.residues;
+                ts.ligand_bitstring = d.bits;
 
                 // Reference side
                 ts.reference = r.name;
-                ts.reference_residues = r.fpString;
-                ts.reference_bitstring = r.fp.toString();
+                ts.reference_residues = r.residues;
+                ts.reference_bitstring = r.bits;
 
-                ts.tanimoto = sims.Tanimoto();
+                ts.tanimoto = tanimoto(r.bits, d.bits);
 
                 scores.push_back(std::move(ts));
             }
@@ -288,7 +279,7 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
 
         return scores;
     }
-    catch (MoleExcept& e) {
+    catch (Error& e) {
         e.addTrace("IFPAPI::compute_ifp_tanimoto");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
@@ -310,9 +301,9 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
             computeIFPsFromFiles(protein2_file, ligand2_file, options);
 
         if (!dockedEntries.empty() && !refEntries.empty()) {
-            if (dockedEntries.front().fpString.size() !=
-                refEntries.front().fpString.size()) {
-                throw MoleExcept(9020105,"IChem::IFP","Cannot compare fingerprints with different sizes in ensemble mode"
+            if (dockedEntries.front().residues.size() !=
+                refEntries.front().residues.size()) {
+                throw Error(9020105,"IChem::IFP","Cannot compare fingerprints with different sizes in ensemble mode"
                 );
             }
         }
@@ -320,28 +311,23 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
         std::vector<TanimotoScore> scores;
         scores.reserve(dockedEntries.size() * refEntries.size());
 
-        Similarity sims(false);
-
         for (const auto& d : dockedEntries) {
             for (const auto& r : refEntries) {
 
-                if (d.fpString.size() != r.fpString.size()) {
-                    throw MoleExcept(9020105, "IChem::IFP", "Cannot compare fingerprints with different sizes in ensemble mode");
+                if (d.residues.size() != r.residues.size()) {
+                    throw Error(9020105, "IChem::IFP", "Cannot compare fingerprints with different sizes in ensemble mode");
                 }
-
-                sims.setRef(r.fp);   // ensemble2 as "reference"
-                sims.setComp(d.fp);  // ensemble1 as "ligand"
 
                 TanimotoScore ts;
                 ts.ligand           = d.name;
-                ts.ligand_residues  = d.fpString;
-                ts.ligand_bitstring = d.fp.toString();
+                ts.ligand_residues  = d.residues;
+                ts.ligand_bitstring = d.bits;
 
                 ts.reference = r.name;
-                ts.reference_residues = r.fpString;
-                ts.reference_bitstring = r.fp.toString();
+                ts.reference_residues = r.residues;
+                ts.reference_bitstring = r.bits;
 
-                ts.tanimoto = sims.Tanimoto();
+                ts.tanimoto = tanimoto(r.bits, d.bits);
 
                 scores.push_back(std::move(ts));
             }
@@ -349,7 +335,7 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
 
         return scores;
     }
-    catch (MoleExcept& e) {
+    catch (Error& e) {
         e.addTrace("IFPAPI::compute_ifp_tanimoto_ensembles");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
