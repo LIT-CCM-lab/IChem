@@ -1,0 +1,55 @@
+# Doxygen configuration of the IChem developer documentation, filled in by
+# CMake (target "devdocs"): HTML pages with UML class graphs, and XML read by
+# devdocs/uml.py for the module and class diagrams.
+
+PROJECT_NAME           = "IChem"
+PROJECT_NUMBER         = @PROJECT_VERSION@
+PROJECT_BRIEF          = "Developer documentation"
+OUTPUT_DIRECTORY       = @DEVDOCS_OUTPUT_DIR@
+INPUT                  = @PROJECT_SOURCE_DIR@/devdocs/README.md \
+                         @PROJECT_SOURCE_DIR@/source
+USE_MDFILE_AS_MAINPAGE = @PROJECT_SOURCE_DIR@/devdocs/README.md
+FILE_PATTERNS          = *.h *.hpp *.cpp *.md
+RECURSIVE              = YES
+EXCLUDE                = @PROJECT_SOURCE_DIR@/source/external
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = @PROJECT_SOURCE_DIR@
+STRIP_FROM_INC_PATH    = @PROJECT_SOURCE_DIR@/source
+
+# Most legacy classes are undocumented: extract everything
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_ANON_NSPACES   = NO
+HIDE_UNDOC_RELATIONS   = NO
+SOURCE_BROWSER         = YES
+NUM_PROC_THREADS       = 0
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+WARN_LOGFILE           = @DEVDOCS_OUTPUT_DIR@/doxygen_warnings.log
+
+GENERATE_HTML          = YES
+GENERATE_XML           = YES
+XML_PROGRAMLISTING     = NO
+GENERATE_LATEX         = NO
+
+# Graphs: UML class and collaboration graphs, directory dependencies
+HAVE_DOT               = YES
+DOT_PATH               = @DEVDOCS_DOT_DIR@
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = YES
+DOT_NUM_THREADS        = 0
+UML_LOOK               = YES
+UML_LIMIT_NUM_FIELDS   = 12
+DOT_UML_DETAILS        = NO
+TEMPLATE_RELATIONS     = YES
+CLASS_GRAPH            = YES
+COLLABORATION_GRAPH    = YES
+DIRECTORY_GRAPH        = YES
+INCLUDE_GRAPH          = NO
+INCLUDED_BY_GRAPH      = NO
+CALL_GRAPH             = NO
+CALLER_GRAPH           = NO
+DOT_GRAPH_MAX_NODES    = 60

@@ -264,3 +264,24 @@ target_link_libraries(IChem
 # Tests
 enable_testing()
 add_subdirectory(unit_tests)
+# Developer documentation (optional, not built by default): doxygen pages with
+# UML class graphs, and the module / class diagrams of devdocs/uml.py, in
+# <build>/devdocs. Needs doxygen, Graphviz dot and Python 3.
+find_package(Doxygen QUIET COMPONENTS dot)
+find_package(Python3 QUIET COMPONENTS Interpreter)
+if(DOXYGEN_FOUND AND TARGET Doxygen::dot AND Python3_Interpreter_FOUND)
+    set(DEVDOCS_OUTPUT_DIR ${CMAKE_BINARY_DIR}/devdocs)
+    get_filename_component(DEVDOCS_DOT_DIR ${DOXYGEN_DOT_EXECUTABLE} DIRECTORY)
+    configure_file(devdocs/Doxyfile.in ${DEVDOCS_OUTPUT_DIR}/Doxyfile @ONLY)
+    add_custom_target(devdocs
+        COMMAND Doxygen::doxygen ${DEVDOCS_OUTPUT_DIR}/Doxyfile
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/devdocs/uml.py
+                --source ${PROJECT_SOURCE_DIR}/source --xml ${DEVDOCS_OUTPUT_DIR}/xml
+                --out ${DEVDOCS_OUTPUT_DIR}/uml --dot ${DOXYGEN_DOT_EXECUTABLE}
+        WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+        COMMENT "Developer documentation and UML diagrams in ${DEVDOCS_OUTPUT_DIR}"
+        VERBATIM
+    )
+else()
+    message(STATUS "devdocs target disabled (needs doxygen, dot and Python 3)")
+endif()

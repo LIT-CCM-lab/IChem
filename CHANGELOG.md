@@ -141,6 +141,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- Developer documentation (`devdocs/`, optional target `cmake --build build
+  --target devdocs`, needs doxygen, Graphviz and Python 3): doxygen pages with
+  UML class graphs, and `devdocs/uml.py` diagrams: the module dependency graph
+  from the `#include` lines (the includes that make dependency cycles in red)
+  and one class diagram per module, as SVG and Mermaid. `devdocs/README.md`
+  gives the purpose of each module.
 - MOL2 reader rebuilt block by block: one class per block (MOLECULE, ATOM,
   BOND, SUBSTRUCTURE) with its data and how it is read (`mol2_blocks`), a
   record reader driven by a table of block readers (`Mol2Format`: blocks

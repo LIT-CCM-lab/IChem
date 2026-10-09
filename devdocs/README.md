@@ -1,0 +1,48 @@
+# IChem developer documentation
+
+## Generating the diagrams
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSTATIC_ANALYSIS=OFF
+cmake --build build --target devdocs
+```
+
+The `devdocs` target needs doxygen, Graphviz `dot` and Python 3. It is not part
+of the default build, and is skipped when these tools are missing. It writes:
+
+- `build/devdocs/html/index.html`: doxygen pages of every class and file, with
+  UML class and collaboration graphs, and the directory dependency graphs;
+- `build/devdocs/uml/`, from `devdocs/uml.py`:
+  - `modules.svg`: module dependency graph from the `#include` lines; an edge
+    A → B is labelled with the number of includes of B headers in A files, and
+    edges in a dependency cycle are red;
+  - `classes_<Module>.svg`: classes of a module with inheritance (hollow
+    triangle), members held by value or in containers (diamond on the owner)
+    and members held by pointer, reference or span (dashed arrow); classes of
+    other modules are grey;
+  - the same diagrams as Mermaid text (`.mmd`), and `modules.md`, a table of
+    the modules (files, lines, classes, dependencies).
+
+`uml.py --members` adds the fields and public methods to the class boxes.
+
+## Modules
+
+The code is split into modules, one folder each in `source/headers` and
+`source/sources`. The legacy modules (IChem 5) still run every tool; the
+IChem 6 modules replace them step by step, starting with the IFP.
+
+| Module | Generation | Purpose |
+|---|---|---|
+| ICMole | legacy | Molecular model: `Atom`, `Bond`, `Residu`, `Molecule`, `Complex`, ring graphs (`Graph`, `Cycle`), atom typing and ring perception, grids, fingerprints, alignment; constants and exceptions (`MoleExcept`) |
+| ICPars | legacy | Readers and writers: MOL2, PDB, CHARMM, pharmacophores |
+| ICCalcs | legacy | Algorithms: interactions (IFP, ints, grim), VolSite cavities and druggability, fragments, PDB to MOL2 conversion; `NeighborSearch` (KD-tree) |
+| ICSVM | legacy | SVM (SVMlight) of the VolSite druggability model |
+| ICTools | legacy and IChem 6 | Command line: tool dispatch (`IChemSwitch`) and one front-end per tool; the IFP application layer (`ifp_core` calculator, ensemble mode, Tanimoto forms, Python API) |
+| ICCore | IChem 6 | Molecular model: topology (atoms, bonds, residues, annotations) shared by conformations (coordinates), entities, record sources, perception pipeline, interaction sites; bridge from ICMole molecules |
+| ICIO | IChem 6 | Native readers: MOL2, block by block |
+| ICPerceive | IChem 6 | Perceivers: MOL2 atom typing, rings and aromaticity, residue classes, formal charges |
+| ICPharm | IChem 6 | Pharmacophores (points, members, directions) perceived per conformation by rules |
+| ICInteract | IChem 6 | Symmetric interaction detection between two partners: one rule per interaction family, interaction table, filters |
+
+Entry points: `source/main.cpp` (the `IChem` executable) and
+`source/bindings/ichem_ifp_py.cpp` (the `ichem_ifp` Python module).
