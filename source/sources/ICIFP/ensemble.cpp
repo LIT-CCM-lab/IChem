@@ -3,20 +3,20 @@
 #include "headers/ICIFP/calculator.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <fstream>
-#include <iomanip>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
-#include <sstream>
 #include <thread>
-#include <tuple>
 #include <unordered_map>
 
 #include "headers/ICCore/version.h"
@@ -34,8 +34,18 @@ struct InteractionKey {
     std::vector<ICCore::AtomIndex> receptor;
     std::vector<ICCore::AtomIndex> ligand;
 
-    bool operator<(const InteractionKey& other) const {
-        return std::tie(type, receptor, ligand) < std::tie(other.type, other.receptor, other.ligand);
+    bool operator==(const InteractionKey& other) const = default;
+};
+
+struct InteractionKeyHash {
+    std::size_t operator()(const InteractionKey& key) const {
+        std::uint64_t h = 1469598103934665603ULL ^ key.type;
+        auto mix = [&h](std::uint64_t v) { h = (h ^ v) * 1099511628211ULL; };
+        mix(key.receptor.size());
+        for (const ICCore::AtomIndex a : key.receptor) mix(a);
+        mix(key.ligand.size());
+        for (const ICCore::AtomIndex a : key.ligand) mix(a);
+        return static_cast<std::size_t>(h);
     }
 };
 
@@ -54,69 +64,104 @@ struct PairResult {
 
 // Output of one complex (receptor entity, ligand entity), written at the end
 struct ComplexOutput {
-    std::map<InteractionKey, std::size_t> ids;
-    std::vector<std::string> interactions;  // line of interaction ID k at k-1
-    std::vector<std::string> values;
-    std::vector<std::string> bits;
+    std::unordered_map<InteractionKey, std::size_t, InteractionKeyHash> ids;  // lookup only: ids by first appearance
+    std::string interactions;  // lines ending with '\n'; line of interaction ID k is the k-th
+    std::string values;
+    std::string bits;
 };
 
-// Residue as in the legacy listing, without its padding: "MET 258-A"
-std::string residueName(const ICCore::Topology& topology, ICCore::ResidueIndex residue) {
-    const ICCore::Residue& res = topology.residue(residue);
-    return res.name + ' ' + std::to_string(res.number) + '-' + topology.chainName(res.chain);
+void appendInteger(std::string& out, long long value) {
+    std::array<char, 24> digits;
+    const auto end = std::to_chars(digits.data(), digits.data() + digits.size(), value).ptr;
+    out.append(digits.data(), end);
 }
 
-// "names <TAB> serials <TAB> residue", ring atoms separated by commas
-std::string describeSide(const ICCore::Topology& topology, const std::vector<ICCore::AtomIndex>& atoms) {
-    std::string names;
-    std::string serials;
-    for (std::size_t k = 0; k < atoms.size(); ++k) {
-        if (k != 0) {
-            names   += ',';
-            serials += ',';
-        }
-        names   += topology.atomName(atoms[k]);
-        serials += std::to_string(topology.atomSerial(atoms[k]));
+// As std::fixed << std::setprecision(decimals): printf "%.*f" in the C locale
+// (std::to_chars gives the same characters, faster, when the library has it)
+void appendFixed(std::string& out, double value, int decimals) {
+    std::array<char, 64> text;
+#if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
+    const std::to_chars_result result =
+        std::to_chars(text.data(), text.data() + text.size(), value, std::chars_format::fixed, decimals);
+    if (result.ec == std::errc()) {
+        out.append(text.data(), result.ptr);
+        return;
     }
-    return names + '\t' + serials + '\t' + residueName(topology, topology.atomResidue(atoms.front()));
+#endif
+    const int n = std::snprintf(text.data(), text.size(), "%.*f", decimals, value);
+    if (n < static_cast<int>(text.size())) {
+        out.append(text.data(), static_cast<std::size_t>(n));
+        return;
+    }
+    std::string large(static_cast<std::size_t>(n) + 1, '\0');
+    std::snprintf(large.data(), large.size(), "%.*f", decimals, value);
+    out.append(large.data(), static_cast<std::size_t>(n));
 }
 
-std::string fixed(double value, int decimals) {
-    std::ostringstream oss;
-    oss << std::fixed << std::setprecision(decimals) << value;
-    return oss.str();
+// "names <TAB> serials <TAB> residue", ring atoms separated by commas; the
+// residue as in the legacy listing, without its padding: "MET 258-A"
+void appendSide(std::string& out, const ICCore::Topology& topology, const std::vector<ICCore::AtomIndex>& atoms) {
+    for (std::size_t k = 0; k < atoms.size(); ++k) {
+        if (k != 0) out += ',';
+        out += topology.atomName(atoms[k]);
+    }
+    out += '\t';
+    for (std::size_t k = 0; k < atoms.size(); ++k) {
+        if (k != 0) out += ',';
+        appendInteger(out, topology.atomSerial(atoms[k]));
+    }
+    out += '\t';
+    const ICCore::Residue& res = topology.residue(topology.atomResidue(atoms.front()));
+    out += res.name;
+    out += ' ';
+    appendInteger(out, res.number);
+    out += '-';
+    out += topology.chainName(res.chain);
 }
 
 // Listing lines and bitstring of one pair (computed by the threads)
-PairResult formatPair(const IFPResult& result, const ICCore::Topology& receptor, const ICCore::Topology& ligand) {
+PairResult formatPair(IFPResult&& result, const ICCore::Topology& receptor, const ICCore::Topology& ligand) {
     PairResult formatted;
-    for (const IFPRow& row : result.rows) {
+    formatted.rows.reserve(result.rows.size());
+    for (IFPRow& row : result.rows) {
         PairRow pairRow;
-        pairRow.key = {static_cast<unsigned int>(row.bit), row.receptorAtoms, row.ligandAtoms};
+        pairRow.definition.reserve(128);
+        pairRow.definition.append(ICInteract::legacyBitName(row.bit)).append(1, '\t');
+        appendSide(pairRow.definition, receptor, row.receptorAtoms);
+        pairRow.definition += '\t';
+        appendSide(pairRow.definition, ligand, row.ligandAtoms);
+
+        appendFixed(pairRow.value, row.distance, 3);
+        pairRow.value += '\t';
+        if (std::isnan(row.angle)) pairRow.value += '/';
+        else appendFixed(pairRow.value, row.angle * 180 / M_PI, 2);
+
+        pairRow.key = {static_cast<unsigned int>(row.bit), std::move(row.receptorAtoms), std::move(row.ligandAtoms)};
         std::sort(pairRow.key.receptor.begin(), pairRow.key.receptor.end());
         std::sort(pairRow.key.ligand.begin(), pairRow.key.ligand.end());
-        pairRow.definition = std::string(ICInteract::legacyBitName(row.bit)) + '\t'
-                           + describeSide(receptor, row.receptorAtoms) + '\t'
-                           + describeSide(ligand, row.ligandAtoms);
-        pairRow.value = fixed(row.distance, 3) + '\t'
-                      + (std::isnan(row.angle) ? std::string("/") : fixed(row.angle * 180 / M_PI, 2));
         formatted.rows.push_back(std::move(pairRow));
     }
-    formatted.bits = result.bits;
+    formatted.bits = std::move(result.bits);
     return formatted;
 }
 
 // Interaction ids are given in order of first appearance: pairs must be
 // appended in output order
 void appendPair(ComplexOutput& output, std::size_t i, std::size_t j, PairResult& result) {
-    const std::string pair = std::to_string(i + 1) + '\t' + std::to_string(j + 1);
+    std::string pair;
+    appendInteger(pair, static_cast<long long>(i + 1));
+    pair += '\t';
+    appendInteger(pair, static_cast<long long>(j + 1));
+
     for (PairRow& row : result.rows) {
-        const auto [found, inserted] = output.ids.emplace(std::move(row.key), output.ids.size() + 1);
-        const std::string id = std::to_string(found->second);
-        if (inserted) output.interactions.push_back(id + '\t' + row.definition);
-        output.values.push_back(id + '\t' + pair + '\t' + row.value);
+        const std::size_t nextId = output.ids.size() + 1;
+        const auto [found, inserted] = output.ids.try_emplace(std::move(row.key), nextId);
+        std::string id;
+        appendInteger(id, static_cast<long long>(found->second));
+        if (inserted) output.interactions.append(id).append(1, '\t').append(row.definition).append(1, '\n');
+        output.values.append(id).append(1, '\t').append(pair).append(1, '\t').append(row.value).append(1, '\n');
     }
-    output.bits.push_back(pair + '\t' + result.bits);
+    output.bits.append(pair).append(1, '\t').append(result.bits).append(1, '\n');
 }
 
 // body(k) for k in [0, n), on up to `threads` threads; the first exception is rethrown
@@ -186,17 +231,17 @@ void writeComplex(const std::filesystem::path& directory,
             << "# interactions\n"
             << "ID\ttype\treceptor_atoms\treceptor_serials\treceptor_residue"
                "\tligand_atoms\tligand_serials\tligand_residue\n";
-    for (const std::string& line : output.interactions) listing << line << '\n';
+    listing << output.interactions;
     listing << "# values\n"
             << "ID\ti\tj\tdistance\tangle\n";
-    for (const std::string& line : output.values) listing << line << '\n';
+    listing << output.values;
 
     const std::filesystem::path bitsPath = directory / (name + ".bits");
     std::ofstream bits(bitsPath);
     if (!bits) {
         throw Error(9020108, "IChem::IFP", "Cannot write " + bitsPath.string());
     }
-    for (const std::string& line : output.bits) bits << line << '\n';
+    bits << output.bits;
 }
 
 } // namespace
@@ -335,9 +380,9 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
             const PairTask& task = tasks[first + k];
             const ReceptorEntity& receptor = receptors[task.r];
             const LigandEntity& ligand = ligands[task.l];
-            const IFPResult result = calculator.compute(receptor, *frames.at({task.r, task.i}), ligand.model,
-                                                        registry.entity(ligand.entity).conformation(task.j), layout);
-            results[k] = formatPair(result, receptor.sites->topology(), ligand.sites->topology());
+            IFPResult result = calculator.compute(receptor, *frames.at({task.r, task.i}), ligand.model,
+                                                  registry.entity(ligand.entity).conformation(task.j), layout);
+            results[k] = formatPair(std::move(result), receptor.sites->topology(), ligand.sites->topology());
         });
         for (std::size_t k = 0; k < count; ++k) {
             const PairTask& task = tasks[first + k];
