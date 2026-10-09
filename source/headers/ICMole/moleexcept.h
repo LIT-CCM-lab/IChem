@@ -1,8 +1,7 @@
 #ifndef MOLEEXCEPT_H
 #define MOLEEXCEPT_H
 
-#include <string>
-#include <sstream>
+#include "headers/ICCore/error.h"
 
 /*
  1010101 - Coords::operator/= (const Coords & coords) : x, y or z value within coords is set to 0
@@ -69,94 +68,9 @@
 */
 
 
-namespace ICMole{
-/**
- * \class MoleExcept
- * \brief Handle molecular exceptions
- * \author DESAPHY Jeremy
- * \version 4.0
- * \date 22 March 2013
- *
- * For the integer value, 7 digits are required : <br/>
- *  <ul><li> First digit - NAMESPACE </li>
- *      <li> Second and Thrid digits - CLASS </li>
- *      <li> Fourth and Fifth digit - FUNCTION</li>
- *      <li> Sixth & Seventh digits - ERROR TYPE</li>
- *</ul>
- *
- * ICMole: 1xxxxxx
- *   Coords   : 101xxxx
- *   Vertex   : 102xxxx
- *   Edge     : 103xxxx
- *   Graph    : 104xxxx
- *   Atom     : 105xxxx
- *   Bond     : 106xxxx
- *   Molecule : 107xxxx
- *   Residu   : 108xxxx
- *   Chain    : 109xxxx
- *   Complex  : 110xxxx
- *   Global   : 111xxxx
- *   Grid     : 112xxxx
- *   GraphMatch:113xxxx
- * ICPars: 2xxxxxx
- *   MoleReader : 201xxxx
- * ICCalcs: 3xxxxxx
- *   VolSite  : 301xxxx
- *   Interactions: 302xxxx
- *   PDBConvert : 303xxxx
- * ICCore: 5xxxxxx
- *   Topology / TopologyBuilder : 501xxxx
- *   AnnotationWriter / PerceptionPipeline : 502xxxx
- *   Entity / EntityRegistry : 503xxxx
- *   Legacy bridge : 504xxxx
- * ICTools: 9xxxxxx
- *  switch :    901xxxx
- *  BSACalc:    903xxxx
- *  ints   :    904xxxx
- *  grim   :    905xxxx
- *  IFP    :    907xxxx
- *  IFPscreen : 908xxxx
- */
-
-
-class MoleExcept
+namespace ICMole
 {
-private:
-    unsigned int cause;  /*!< Integer specifying the issue*/
-     std::string source; /*!< Where the issue comes from*/
-     std::string data;   /*!< What kind of issue it is */
-     std::string trace;
-public:
-     /*!
-        *  \brief Constructor
-        *
-        *  Constructor for exception handling
-        *  \param code : Integer specifying the issue - 5 digits.
-        *  \param source : Where the issue comes from (class and function)
-        *  \param data :  What kind of issue it is
-        */
-     MoleExcept(const unsigned int code, const std::string source="", const std::string data=""):cause(code),source(source),data(data){ trace+="  ||--> "+source; trace +=" "; trace+="\n";}
-    /*!
-       *  \brief Standard Constructor
-       *
-       */
-    MoleExcept(const MoleExcept &e) : cause(e.cause),source(e.source),data(e.data) {}
-    /*!
-       *  \brief Return the integer specifying the issue
-       *
-       */
-    inline unsigned int getCode()           {return cause;}
-    inline std::string getSource()          {return source;}
-    inline std::string getData()            {return data;}
-    inline void setCode(const unsigned int c){cause=c;}
-    inline void addTrace(std::string s){trace+="  ||--> "+s; trace +=" "; trace+="\n";}
-    inline std::string getTrace()const {return trace;}
-    inline std::string what()const {
-        std::ostringstream N;
-        N<<"  Code : "<<cause<<std::endl
-         <<"Source : "<<source<<std::endl
-         <<"  Data : "<<data<<std::endl<<std::endl
-         <<" Trace : "<<std::endl<< trace<<std::endl; return N.str();}
-};
+/** @brief Error of IChem (ICCore::Error: code, source, data, trace) */
+using MoleExcept = ICCore::Error;
 }
 #endif // MOLEEXCEPT_H

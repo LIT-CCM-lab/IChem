@@ -141,6 +141,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- The IChem 6 modules (ICCore, ICIO, ICPerceive, ICPharm, ICInteract) no
+  longer include any legacy header: the error type is now `ICCore::Error`
+  (`ICMole::MoleExcept` is the same type, so codes, messages and handlers
+  are unchanged), and the KD-tree search moved from
+  `ICCalcs/neighborsearch.hpp` to `ICCore/neighbor_search.h`
+  (`ICCore::NeighborSearch`).
 - New module `ICLegacyBridge` (namespace `ICLegacyBridge`): the conversion
   of ICMole molecules to ICCore records (`recordFromLegacy`,
   `LegacyFileSource`), moved out of ICCore, which no longer depends on the

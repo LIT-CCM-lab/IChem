@@ -6,10 +6,10 @@
 #include <vector>
 
 #include "headers/ICCore/chem_tables.h"
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
 using ICCore::ResidueClass;
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICPerceive
 {
@@ -54,7 +54,7 @@ ResidueClass classOf(const std::string& type)
 std::shared_ptr<const ResidueDictionary> ResidueDictionary::fromFile(const std::string& path)
 {
     std::ifstream input(path);
-    if (!input.is_open()) throw MoleExcept(1100102, "ICPerceive::ResidueDictionary", "Cannot open " + path);
+    if (!input.is_open()) throw Error(1100102, "ICPerceive::ResidueDictionary", "Cannot open " + path);
 
     auto dictionary = std::make_shared<ResidueDictionary>();
     std::string line;
@@ -78,7 +78,7 @@ std::shared_ptr<const ResidueDictionary> ResidueDictionary::fromInstallation()
     {
         return fromFile(std::string(lib) + "/datas/HETLIST");
     }
-    catch (MoleExcept&)
+    catch (Error&)
     {
         return nullptr;
     }

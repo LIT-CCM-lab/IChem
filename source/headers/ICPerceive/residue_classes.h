@@ -30,7 +30,7 @@ public:
         ICCore::ResidueClass residueClass = ICCore::ResidueClass::UNKNOWN;
     };
 
-    /** @throw MoleExcept 1100102 when the file cannot be read */
+    /** @throw ICCore::Error 1100102 when the file cannot be read */
     static std::shared_ptr<const ResidueDictionary> fromFile(const std::string& path);
 
     /** @brief $ICHEM_LIB/datas/HETLIST, nullptr when ICHEM_LIB is not set or the file cannot be read */

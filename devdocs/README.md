@@ -33,12 +33,12 @@ IChem 6 modules replace them step by step, starting with the IFP.
 
 | Module | Generation | Purpose |
 |---|---|---|
-| ICMole | legacy | Molecular model: `Atom`, `Bond`, `Residu`, `Molecule`, `Complex`, ring graphs (`Graph`, `Cycle`), atom typing and ring perception, grids, fingerprints, alignment; constants and exceptions (`MoleExcept`) |
+| ICMole | legacy | Molecular model: `Atom`, `Bond`, `Residu`, `Molecule`, `Complex`, ring graphs (`Graph`, `Cycle`), atom typing and ring perception, grids, fingerprints, alignment; constants; `MoleExcept` is `ICCore::Error` |
 | ICPars | legacy | Readers and writers: MOL2, PDB, CHARMM, pharmacophores |
-| ICCalcs | legacy | Algorithms: interactions (IFP, ints, grim), VolSite cavities and druggability, fragments, PDB to MOL2 conversion; `NeighborSearch` (KD-tree) |
+| ICCalcs | legacy | Algorithms: interactions (IFP, ints, grim), VolSite cavities and druggability, fragments, PDB to MOL2 conversion, pdbconv ligand selection |
 | ICSVM | legacy | SVM (SVMlight) of the VolSite druggability model |
 | ICTools | legacy and IChem 6 | Command line: tool dispatch (`IChemSwitch`) and one front-end per tool; the IFP application layer (`ifp_core` calculator, ensemble mode, Tanimoto forms, Python API) |
-| ICCore | IChem 6 | Molecular model: topology (atoms, bonds, residues, annotations) shared by conformations (coordinates), entities, record sources, perception pipeline, interaction sites |
+| ICCore | IChem 6 | Foundation and molecular model: error type, diagnostics, chemistry tables, KD-tree search; topology (atoms, bonds, residues, annotations) shared by conformations (coordinates), entities, record sources, perception pipeline, interaction sites |
 | ICIO | IChem 6 | Native readers: MOL2, block by block |
 | ICPerceive | IChem 6 | Perceivers: MOL2 atom typing, rings and aromaticity, residue classes, formal charges |
 | ICPharm | IChem 6 | Pharmacophores (points, members, directions) perceived per conformation by rules |

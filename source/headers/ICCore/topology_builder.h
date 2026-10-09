@@ -57,7 +57,7 @@ public:
      * @brief Build the indexes (graph, residues, chains), run the perception
      * pipeline and return the immutable topology. The builder is reset.
      * @param reference : reference conformation given to the perceivers (may be nullptr)
-     * @throw MoleExcept 5010501 when the reference does not match the atom count
+     * @throw ICCore::Error 5010501 when the reference does not match the atom count
      */
     std::shared_ptr<const Topology> build(const PerceptionPipeline& pipeline,
                                           const Conformation* reference,

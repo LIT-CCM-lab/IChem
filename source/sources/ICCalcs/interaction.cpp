@@ -14,6 +14,8 @@
 #include "headers/ICCalcs/volsite.h"
 #include "headers/ICPars/molereader.h"
 
+using ICCore::NeighborSearch;
+
 using namespace std;
 using namespace ICMole;
 

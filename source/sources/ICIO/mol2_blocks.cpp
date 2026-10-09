@@ -8,9 +8,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICIO
 {
@@ -163,20 +163,20 @@ void Mol2MoleculeBlock::read(const Mol2Section& section)
                     : std::sscanf(lines[1].c_str(), "%d %d %d %d %d",
                                   &counts[0], &counts[1], &counts[2], &counts[3], &counts[4]);
     if (nscan == EOF || nscan < 2)
-        throw MoleExcept(2010402, ORIGIN, "Missing second data line" + lineOf(section, 1));
+        throw Error(2010402, ORIGIN, "Missing second data line" + lineOf(section, 1));
     numAtoms         = static_cast<unsigned int>(counts[0]);
     numBonds         = static_cast<unsigned int>(counts[1]);
     numSubstructures = nscan >= 3 ? static_cast<unsigned int>(counts[2]) : 0;
     numSets          = nscan >= 5 ? static_cast<unsigned int>(counts[4]) : 0;
 
     if (lines.size() < 3)
-        throw MoleExcept(2010403, ORIGIN, "Unexpected end of @<TRIPOS>MOLECULE block" + lineOf(section, 2));
+        throw Error(2010403, ORIGIN, "Unexpected end of @<TRIPOS>MOLECULE block" + lineOf(section, 2));
     moleculeType = lines[2];
     chargeType   = lines.size() > 3 ? lines[3] : std::string();
 
     name = trimWhitespace(lines[0]);
     if (name.size() > 200)
-        throw MoleExcept(2020400, ORIGIN,
+        throw Error(2020400, ORIGIN,
                          "Invalid MOL2: molecule name longer than 200 characters" + lineOf(section, 0));
 }
 
@@ -191,11 +191,11 @@ void Mol2AtomBlock::read(const Mol2Section& section, std::size_t count)
     {
         const std::string* line = lines.next();
         if (line == nullptr)
-            throw MoleExcept(2020601, ORIGIN, "Unexpected end of atom block. Expecting " + std::to_string(count)
+            throw Error(2020601, ORIGIN, "Unexpected end of atom block. Expecting " + std::to_string(count)
                                               + " atoms. Found " + std::to_string(n) + " atoms" + lines.whereNext());
         const Fields f(*line);
         if (f.size() < 6)
-            throw MoleExcept(2020602, ORIGIN, "Not enough descriptors for atom : " + *line + lines.where());
+            throw Error(2020602, ORIGIN, "Not enough descriptors for atom : " + *line + lines.where());
 
         Mol2AtomLine& atom = lines_.emplace_back();
         atom.id               = f.integer(0);
@@ -207,7 +207,7 @@ void Mol2AtomBlock::read(const Mol2Section& section, std::size_t count)
         atom.charge           = f.real(8);
     }
     if (!lines.endsCleanly())
-        throw MoleExcept(2020408, ORIGIN, "Number of atoms count differs from actual atoms : " + lines.following()
+        throw Error(2020408, ORIGIN, "Number of atoms count differs from actual atoms : " + lines.following()
                                           + lines.whereNext());
 }
 
@@ -221,16 +221,16 @@ void Mol2BondBlock::read(const Mol2Section& section, std::size_t count, std::siz
     for (std::size_t n = 0; n < count; ++n)
     {
         const std::string* line = lines.next();
-        if (line == nullptr) throw MoleExcept(2020701, ORIGIN, "Unexpected end of bond block" + lines.whereNext());
+        if (line == nullptr) throw Error(2020701, ORIGIN, "Unexpected end of bond block" + lines.whereNext());
 
         const Fields f(*line);
         // A missing atom field gives the first atom, as in MOL2Parser
         const std::uint32_t atom1 = f.size() > 1 ? static_cast<std::uint32_t>(f.integer(1)) - 1 : 0u;
         const std::uint32_t atom2 = f.size() > 2 ? static_cast<std::uint32_t>(f.integer(2)) - 1 : 0u;
         if (atom1 >= numAtoms || atom2 >= numAtoms)
-            throw MoleExcept(2020703, ORIGIN, "Atom above the atom count on line : " + *line + lines.where());
+            throw Error(2020703, ORIGIN, "Atom above the atom count on line : " + *line + lines.where());
         if (atom1 == atom2)
-            throw MoleExcept(1040601, ORIGIN, "Atoms given for the creation of the Bond are the same" + lines.where());
+            throw Error(1040601, ORIGIN, "Atoms given for the creation of the Bond are the same" + lines.where());
 
         const std::string_view type = f.view(3);
         ICCore::BondOrder order = ICCore::BondOrder::DUMMY;
@@ -242,7 +242,7 @@ void Mol2BondBlock::read(const Mol2Section& section, std::size_t count, std::siz
         lines_.push_back({atom1, atom2, order});
     }
     if (!lines.endsCleanly())
-        throw MoleExcept(2020409, ORIGIN, "Premature end of bond block" + lines.whereNext());
+        throw Error(2020409, ORIGIN, "Premature end of bond block" + lines.whereNext());
 }
 
 void Mol2SubstructureBlock::read(const Mol2Section& section, std::size_t count)
@@ -255,10 +255,10 @@ void Mol2SubstructureBlock::read(const Mol2Section& section, std::size_t count)
     {
         const std::string* line = lines.next();
         if (line == nullptr)
-            throw MoleExcept(2020501, ORIGIN, "Unexpected end of substructure block" + lines.whereNext());
+            throw Error(2020501, ORIGIN, "Unexpected end of substructure block" + lines.whereNext());
         const Fields f(*line);
         if (f.size() < 3)
-            throw MoleExcept(2020502, ORIGIN, "Not enough descriptors for substructure : " + *line + lines.where());
+            throw Error(2020502, ORIGIN, "Not enough descriptors for substructure : " + *line + lines.where());
 
         Mol2SubstructureLine& substructure = lines_.emplace_back();
         substructure.id       = static_cast<std::uint32_t>(f.integer(0));

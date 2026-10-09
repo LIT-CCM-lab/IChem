@@ -19,7 +19,7 @@
  * The blocks read their lines as ICMole's MOL2 parser does: fields separated
  * by spaces and tabs, numbers converted with atoi / atof, coordinates rounded
  * to 3 decimals, lines starting with '#' skipped, an "END" line ending the
- * block, and the same error codes (ICMole::MoleExcept). How the data are
+ * block, and the same error codes (ICCore::Error). How the data are
  * interpreted (residues, elements) is in mol2_conventions.h.
  */
 namespace ICIO
@@ -68,7 +68,7 @@ struct Mol2MoleculeBlock
 
     /**
      * @brief Reads the name, counts, molecule type and charge type lines
-     * @throw MoleExcept 2010402 (no atom and bond counts), 2010403 (no
+     * @throw ICCore::Error 2010402 (no atom and bond counts), 2010403 (no
      * molecule type line), 2020400 (name longer than 200 characters)
      */
     void read(const Mol2Section& section);
@@ -113,7 +113,7 @@ public:
     /**
      * @brief Reads `count` atoms. The first line after them, if any, must be
      * empty or contain '#'.
-     * @throw MoleExcept 2020601 (fewer atoms than `count`), 2020602 (fewer
+     * @throw ICCore::Error 2020601 (fewer atoms than `count`), 2020602 (fewer
      * than 6 fields), 2020408 (more atoms than `count`)
      */
     void read(const Mol2Section& section, std::size_t count);
@@ -136,7 +136,7 @@ public:
     /**
      * @brief Reads `count` bonds between the `numAtoms` atoms of the record.
      * The first line after them, if any, must be empty or contain '#'.
-     * @throw MoleExcept 2020701 (fewer bonds than `count`), 2020703 (atom
+     * @throw ICCore::Error 2020701 (fewer bonds than `count`), 2020703 (atom
      * above `numAtoms`), 1040601 (bond of an atom with itself), 2020409
      * (more bonds than `count`)
      */
@@ -161,7 +161,7 @@ class Mol2SubstructureBlock : public Mol2LineBlock<Mol2SubstructureLine>
 public:
     /**
      * @brief Reads `count` substructures
-     * @throw MoleExcept 2020501 (fewer substructures than `count`), 2020502
+     * @throw ICCore::Error 2020501 (fewer substructures than `count`), 2020502
      * (fewer than 3 fields)
      */
     void read(const Mol2Section& section, std::size_t count);

@@ -1,8 +1,8 @@
 #include "headers/ICCore/sources.h"
 
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICCore
 {
@@ -15,13 +15,13 @@ Entity::Entity(std::shared_ptr<const Topology> topology, EntityRole role)
     : topology_(std::move(topology)), role_(role)
 {
     if (!topology_)
-        throw MoleExcept(5030101, "ICCore::Entity", "No topology given");
+        throw Error(5030101, "ICCore::Entity", "No topology given");
 }
 
 std::size_t Entity::addConformation(Conformation conformation)
 {
     if (conformation.numAtoms() != topology_->numAtoms())
-        throw MoleExcept(5030201, "ICCore::Entity::addConformation",
+        throw Error(5030201, "ICCore::Entity::addConformation",
                          "Conformation of " + std::to_string(conformation.numAtoms())
                          + " atoms for a topology of " + std::to_string(topology_->numAtoms()));
 
@@ -56,10 +56,10 @@ ConformationRef EntityRegistry::add(std::shared_ptr<const Topology> topology,
                                     EntityRole role)
 {
     if (!topology)
-        throw MoleExcept(5030301, "ICCore::EntityRegistry::add", "No topology given");
+        throw Error(5030301, "ICCore::EntityRegistry::add", "No topology given");
     // Checked before creating an entity, so that a failure leaves no empty entity
     if (conformation.numAtoms() != topology->numAtoms())
-        throw MoleExcept(5030302, "ICCore::EntityRegistry::add",
+        throw Error(5030302, "ICCore::EntityRegistry::add",
                          "Conformation of " + std::to_string(conformation.numAtoms())
                          + " atoms for a topology of " + std::to_string(topology->numAtoms()));
 

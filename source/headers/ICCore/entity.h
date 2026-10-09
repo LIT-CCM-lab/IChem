@@ -32,7 +32,7 @@ public:
 
     /**
      * @return index of the added conformation
-     * @throw MoleExcept 5030201 when the atom count differs from the topology
+     * @throw ICCore::Error 5030201 when the atom count differs from the topology
      */
     std::size_t addConformation(Conformation conformation);
 

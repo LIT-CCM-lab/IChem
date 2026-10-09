@@ -5,9 +5,9 @@
 #include <tuple>
 #include <type_traits>
 
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICCore
 {
@@ -57,7 +57,7 @@ private:
 std::uint32_t toIndex(std::size_t n)
 {
     if (n >= NO_INDEX)
-        throw MoleExcept(5010101, "ICCore::Topology", "Too many elements for 32 bits indices");
+        throw Error(5010101, "ICCore::Topology", "Too many elements for 32 bits indices");
     return static_cast<std::uint32_t>(n);
 }
 
@@ -94,7 +94,7 @@ IndexTable IndexTable::fromParts(std::vector<std::uint32_t> offsets, std::vector
 {
     if (offsets.empty() || offsets.front() != 0 || offsets.back() != values.size()
             || !std::is_sorted(offsets.begin(), offsets.end()))
-        throw MoleExcept(5010201, "ICCore::IndexTable::fromParts", "Inconsistent offsets");
+        throw Error(5010201, "ICCore::IndexTable::fromParts", "Inconsistent offsets");
 
     IndexTable table;
     table.offsets_ = std::move(offsets);
@@ -246,7 +246,7 @@ bool Topology::sameIdentity(const Topology& other) const
 AnnotationDifferences Topology::annotationDifferences(const Topology& other) const
 {
     if (!sameIdentity(other))
-        throw MoleExcept(5010801, "ICCore::Topology::annotationDifferences",
+        throw Error(5010801, "ICCore::Topology::annotationDifferences",
                          "Annotations of topologies of different identities");
 
     AnnotationDifferences diff;
@@ -274,7 +274,7 @@ AnnotationDifferences Topology::annotationDifferences(const Topology& other) con
 void Topology::setResidueClass(ResidueIndex r, ResidueClass residueClass, AnnotationSource source)
 {
     if (r >= numResidues())
-        throw MoleExcept(5010601, "ICCore::Topology::setResidueClass", "Unknown residue");
+        throw Error(5010601, "ICCore::Topology::setResidueClass", "Unknown residue");
     residues_[r].residueClass = residueClass;
     residues_[r].classSource  = source;
 }
@@ -282,12 +282,12 @@ void Topology::setResidueClass(ResidueIndex r, ResidueClass residueClass, Annota
 GroupIndex Topology::addGroup(AtomGroup group, std::span<const AtomIndex> atoms)
 {
     if (atoms.empty())
-        throw MoleExcept(5010701, "ICCore::Topology::addGroup", "Empty atom group");
+        throw Error(5010701, "ICCore::Topology::addGroup", "Empty atom group");
     for (const AtomIndex a : atoms)
         if (a >= numAtoms())
-            throw MoleExcept(5010702, "ICCore::Topology::addGroup", "Unknown atom in group");
+            throw Error(5010702, "ICCore::Topology::addGroup", "Unknown atom in group");
     if (group.residue != NO_INDEX && group.residue >= numResidues())
-        throw MoleExcept(5010703, "ICCore::Topology::addGroup", "Unknown residue for group");
+        throw Error(5010703, "ICCore::Topology::addGroup", "Unknown residue for group");
 
     groups_.push_back(std::move(group));
     groupAtoms_.appendRow(atoms);
@@ -303,14 +303,14 @@ GroupIndex Topology::addGroup(AtomGroup group, std::span<const AtomIndex> atoms)
 void AnnotationWriter::setAtomFlag(AtomIndex atom, AtomFlag flag, bool on)
 {
     if (atom >= topology_.numAtoms())
-        throw MoleExcept(5020101, "ICCore::AnnotationWriter::setAtomFlag", "Unknown atom");
+        throw Error(5020101, "ICCore::AnnotationWriter::setAtomFlag", "Unknown atom");
     topology_.atomFlags_[atom].set(flag, on);
 }
 
 void AnnotationWriter::setPerceivedCharge(AtomIndex atom, std::int8_t charge)
 {
     if (atom >= topology_.numAtoms())
-        throw MoleExcept(5020102, "ICCore::AnnotationWriter::setPerceivedCharge", "Unknown atom");
+        throw Error(5020102, "ICCore::AnnotationWriter::setPerceivedCharge", "Unknown atom");
     topology_.perceivedCharge_[atom] = charge;
 }
 
@@ -327,7 +327,7 @@ GroupIndex AnnotationWriter::addGroup(AtomGroup group, std::span<const AtomIndex
 PerceptionPipeline& PerceptionPipeline::add(std::shared_ptr<const Perceiver> perceiver)
 {
     if (!perceiver)
-        throw MoleExcept(5020201, "ICCore::PerceptionPipeline::add", "No perceiver given");
+        throw Error(5020201, "ICCore::PerceptionPipeline::add", "No perceiver given");
     perceivers_.push_back(std::move(perceiver));
     return *this;
 }
@@ -353,7 +353,7 @@ ChainIndex TopologyBuilder::addChain(std::string name)
 ResidueIndex TopologyBuilder::addResidue(std::string name, std::int32_t number, ChainIndex chain, bool placeholder)
 {
     if (chain >= numChains())
-        throw MoleExcept(5010301, "ICCore::TopologyBuilder::addResidue", "Unknown chain");
+        throw Error(5010301, "ICCore::TopologyBuilder::addResidue", "Unknown chain");
 
     Residue res;
     res.name   = std::move(name);
@@ -367,7 +367,7 @@ ResidueIndex TopologyBuilder::addResidue(std::string name, std::int32_t number, 
 AtomIndex TopologyBuilder::addAtom(AtomInput atom)
 {
     if (atom.residue >= numResidues())
-        throw MoleExcept(5010401, "ICCore::TopologyBuilder::addAtom",
+        throw Error(5010401, "ICCore::TopologyBuilder::addAtom",
                          "Unknown residue for atom " + atom.name);
 
     Topology& t = *topology_;
@@ -385,9 +385,9 @@ AtomIndex TopologyBuilder::addAtom(AtomInput atom)
 BondIndex TopologyBuilder::addBond(AtomIndex atom1, AtomIndex atom2, BondOrder order)
 {
     if (atom1 >= numAtoms() || atom2 >= numAtoms())
-        throw MoleExcept(5010402, "ICCore::TopologyBuilder::addBond", "Unknown atom");
+        throw Error(5010402, "ICCore::TopologyBuilder::addBond", "Unknown atom");
     if (atom1 == atom2)
-        throw MoleExcept(5010403, "ICCore::TopologyBuilder::addBond", "Bond between an atom and itself");
+        throw Error(5010403, "ICCore::TopologyBuilder::addBond", "Bond between an atom and itself");
 
     topology_->bonds_.push_back({atom1, atom2, order});
     return toIndex(topology_->bonds_.size() - 1);
@@ -401,7 +401,7 @@ void TopologyBuilder::startMolecule()
 void TopologyBuilder::setAtomFlags(AtomIndex atom, AtomFlags flags)
 {
     if (atom >= numAtoms())
-        throw MoleExcept(5010404, "ICCore::TopologyBuilder::setAtomFlags", "Unknown atom");
+        throw Error(5010404, "ICCore::TopologyBuilder::setAtomFlags", "Unknown atom");
     topology_->atomFlags_[atom] = flags;
 }
 
@@ -425,7 +425,7 @@ std::shared_ptr<const Topology> TopologyBuilder::build(const PerceptionPipeline&
                                                        const PerceptionOptions& options)
 {
     if (reference != nullptr && reference->numAtoms() != numAtoms())
-        throw MoleExcept(5010501, "ICCore::TopologyBuilder::build",
+        throw Error(5010501, "ICCore::TopologyBuilder::build",
                          "Reference conformation does not match the number of atoms");
 
     std::unique_ptr<Topology> topology = std::move(topology_);

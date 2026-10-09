@@ -63,14 +63,14 @@ private:
  * current record are held in memory.
  *
  * Besides the errors of the blocks (mol2_blocks.h), a record is rejected
- * (ICMole::MoleExcept) when it has no ATOM block (2010405), no BOND block
+ * (ICCore::Error) when it has no ATOM block (2010405), no BOND block
  * while it declares bonds (2010406), or no SET block while it declares sets
  * (2010407). A file without any record is rejected (2010405).
  */
 class Mol2Reader
 {
 public:
-    /** @throw MoleExcept 2010303 when the file cannot be opened */
+    /** @throw ICCore::Error 2010303 when the file cannot be opened */
     explicit Mol2Reader(const std::string& path, Mol2Format format = Mol2Format::standard());
 
     /**

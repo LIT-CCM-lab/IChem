@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ICCORE_NEIGHBOR_SEARCH_H
+#define ICCORE_NEIGHBOR_SEARCH_H
 
 #include <vector>
 #include <array>
@@ -7,9 +8,16 @@
 #include <memory>
 #include <iostream>
 #include <algorithm>
-#include <omp.h>
 
 #include "external/nanoflann/nanoflann.hpp"
+
+/**
+ * @file neighbor_search.h
+ * @brief Radius search among 3D points (nanoflann KD-tree), used by the
+ * legacy interactions and by the IChem 6 pharmacophores and interactions.
+ */
+namespace ICCore
+{
 
 class NeighborSearch {
 private:
@@ -93,3 +101,7 @@ public:
         return std::move(result);
     }
 };
+
+}
+
+#endif // ICCORE_NEIGHBOR_SEARCH_H

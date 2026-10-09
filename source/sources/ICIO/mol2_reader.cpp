@@ -2,9 +2,9 @@
 
 #include <span>
 
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICIO
 {
@@ -65,7 +65,7 @@ const Mol2Format::BlockReader* Mol2Format::find(std::string_view tag) const
 Mol2Reader::Mol2Reader(const std::string& path, Mol2Format format)
     : input_(path), path_(path), format_(std::move(format))
 {
-    if (!input_.is_open()) throw MoleExcept(2010303, "Mol2Reader", "Unable to open " + path);
+    if (!input_.is_open()) throw Error(2010303, "Mol2Reader", "Unable to open " + path);
 }
 
 bool Mol2Reader::readLine(std::string& line)
@@ -105,7 +105,7 @@ bool Mol2Reader::next(Mol2Record& record)
         if (!found)
         {
             if (numRecords_ == 0)
-                throw MoleExcept(2010405, "Mol2Reader::next", "No @<TRIPOS>MOLECULE record in " + path_);
+                throw Error(2010405, "Mol2Reader::next", "No @<TRIPOS>MOLECULE record in " + path_);
             return false;
         }
         recordLine_ = lineNumber_;
@@ -129,7 +129,7 @@ bool Mol2Reader::next(Mol2Record& record)
     {
         readRecord(record);
     }
-    catch (MoleExcept& e)
+    catch (Error& e)
     {
         e.addTrace("Mol2Reader: record at line " + std::to_string(recordLine_) + " of " + path_);
         throw;
@@ -164,9 +164,9 @@ void Mol2Reader::readRecord(Mol2Record& record)
     }
 
     constexpr const char* ORIGIN = "Mol2Reader::next";
-    if (!hasAtoms) throw MoleExcept(2010405, ORIGIN, "No ATOM Block found");
-    if (!hasBonds && record.molecule.numBonds != 0) throw MoleExcept(2010406, ORIGIN, "No BOND Block found");
-    if (!hasSets && record.molecule.numSets != 0)   throw MoleExcept(2010407, ORIGIN, "No SET Block found");
+    if (!hasAtoms) throw Error(2010405, ORIGIN, "No ATOM Block found");
+    if (!hasBonds && record.molecule.numBonds != 0) throw Error(2010406, ORIGIN, "No BOND Block found");
+    if (!hasSets && record.molecule.numSets != 0)   throw Error(2010407, ORIGIN, "No SET Block found");
 }
 
 }

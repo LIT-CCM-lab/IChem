@@ -7,9 +7,9 @@
 #include <string_view>
 #include <vector>
 
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICPerceive
 {
@@ -43,7 +43,7 @@ public:
     std::uint32_t addEdge(std::uint32_t a, std::uint32_t b, std::vector<std::uint32_t> label)
     {
         if (a == b)
-            throw MoleExcept(1040601, "Graph::addEdge", "Vertexs given for the creation of the edge are the same");
+            throw Error(1040601, "Graph::addEdge", "Vertexs given for the creation of the edge are the same");
         const auto id = static_cast<std::uint32_t>(edge_.size());
         edge_.push_back({a, b, std::move(label)});
         vertex_[a].links.push_back(id);
@@ -104,7 +104,7 @@ private:
     {
         if (edge_[e].v1 == v) return edge_[e].v2;
         if (edge_[e].v2 == v) return edge_[e].v1;
-        throw MoleExcept(1030101, "Edge::getOtherVertex", "Given vertex is not part of this edge");
+        throw Error(1030101, "Edge::getOtherVertex", "Given vertex is not part of this edge");
     }
 
     void unlink(std::uint32_t v, std::uint32_t e)
@@ -237,7 +237,7 @@ void addCycle(const std::vector<AtomIndex>& ring, const ICCore::Conformation* re
     if (options.aromaticity == ICCore::AromaticityModel::SP2_PLANAR)
     {
         if (reference == nullptr)
-            throw MoleExcept(5060101, "ICPerceive::LegacyRingPerceiver", "Aromaticity needs the reference conformation");
+            throw Error(5060101, "ICPerceive::LegacyRingPerceiver", "Aromaticity needs the reference conformation");
         bool allSp2 = n >= 3;
         std::size_t numDonors = 0;
         for (std::size_t i = 0; allSp2 && i < n; ++i)
@@ -332,7 +332,7 @@ void LegacyRingPerceiver::perceive(const ICCore::Conformation* reference, const 
         auto cycle = [&](std::uint32_t ed1, std::uint32_t ed2, std::uint32_t ve1, std::uint32_t ve2) {
             const std::optional<std::uint32_t> closing = graph.edgeWith(ve1, ve2);
             if (!closing)
-                throw MoleExcept(5060102, "ICPerceive::LegacyRingPerceiver", "Ring closed by parallel bonds");
+                throw Error(5060102, "ICPerceive::LegacyRingPerceiver", "Ring closed by parallel bonds");
             std::vector<AtomIndex> ring;
             for (const std::uint32_t v : merged({&graph.label(ed1), &graph.label(ed2), &graph.label(*closing)}))
                 ring.push_back(graph.atom(v));

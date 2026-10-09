@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <cmath>
 
-#include "headers/ICCalcs/neighborsearch.hpp"
+#include "headers/ICCore/neighbor_search.h"
 #include "headers/ICInteract/rules.h"
+
+using ICCore::NeighborSearch;
 
 namespace ICInteract
 {

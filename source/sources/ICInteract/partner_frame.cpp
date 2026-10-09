@@ -1,7 +1,9 @@
 #include "headers/ICInteract/partner_frame.h"
 
-#include "headers/ICCalcs/neighborsearch.hpp"
+#include "headers/ICCore/neighbor_search.h"
 #include "headers/ICInteract/geometry.h"
+
+using ICCore::NeighborSearch;
 
 namespace ICInteract
 {

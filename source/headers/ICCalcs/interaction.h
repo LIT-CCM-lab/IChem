@@ -6,7 +6,7 @@
 
 #include "headers/ICMole/molecule.h"
 #include "headers/ICMole/fingerprint.h"
-#include "headers/ICCalcs/neighborsearch.hpp"
+#include "headers/ICCore/neighbor_search.h"
 
 
 namespace ICMole {
@@ -191,7 +191,7 @@ namespace ICMole {
      * atoms, then aromatic ring centres) and their KD-tree
      */
     struct ReceptorSearch {
-        NeighborSearch     search;
+        ICCore::NeighborSearch     search;
         std::vector<Atom*> atoms;
     };
 
@@ -276,7 +276,7 @@ namespace ICMole {
       * @param neighborSearch KD-tree object used for spatial neighborhood queries
       * @param proteinAtoms List of protein atoms used in neighbor search results
       */
-      void processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const;        
+      void processHydrophobicInteraction(Atom& atomL, Atom& atomP, double dist, bool oldh, InterResults& interResult, std::map<Residu*, ICMole::resbest>& hydlist, const ICCore::NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms) const;        
       
       /**
       * @brief Detects hydrophobic interactions between aromatic rings of ligand and protein
@@ -311,7 +311,7 @@ namespace ICMole {
       * @param NInter Incremental interaction index counter
       * @param min_allowed_dist Minimum allowed distance between ring centers
       */
-      void processAromaticInteractions(Molecule& ligand, const NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const;
+      void processAromaticInteractions(Molecule& ligand, const ICCore::NeighborSearch& neighborSearch, const std::vector<Atom*>& proteinAtoms, double max_allowed_dist, InterResults& interResult, const bool* wInterType, int& NInter, double min_allowed_dist) const;
 
      
       /**

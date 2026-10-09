@@ -10,7 +10,7 @@
 #include "headers/ICCore/sites.h"
 #include "headers/ICPharm/pharmacophore.h"
 
-class NeighborSearch;
+namespace ICCore { class NeighborSearch; }
 
 /**
  * @file perception.h
@@ -36,7 +36,7 @@ public:
 
 private:
     std::vector<AtomIndex>          atoms_;
-    std::unique_ptr<NeighborSearch> search_;
+    std::unique_ptr<ICCore::NeighborSearch> search_;
 };
 
 /** @brief What a rule sees: one conformation, its atom typing, and the atoms allowed as anchors */

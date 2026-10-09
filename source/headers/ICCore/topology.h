@@ -171,7 +171,7 @@ public:
     /**
      * @brief Compare the perceived annotations with those of a topology of the
      * same identity (e.g. perceived on another conformation)
-     * @throw MoleExcept 5010801 when the identities differ
+     * @throw ICCore::Error 5010801 when the identities differ
      */
     AnnotationDifferences annotationDifferences(const Topology& other) const;
 

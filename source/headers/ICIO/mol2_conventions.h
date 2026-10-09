@@ -69,7 +69,7 @@ struct Mol2Molecule
  * Warnings (in this order): substructure names that do not contain their
  * sub-type, unknown MOL2 types, dummy bonds.
  *
- * @throw MoleExcept 2020703 when a bond refers to an atom that was not read
+ * @throw ICCore::Error 2020703 when a bond refers to an atom that was not read
  */
 Mol2Molecule applyLegacyConventions(Mol2Record&& record, ICCore::Diagnostics* diagnostics = nullptr);
 

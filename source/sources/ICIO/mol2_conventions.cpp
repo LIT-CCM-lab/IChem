@@ -9,9 +9,9 @@
 #include <utility>
 
 #include "headers/ICCore/chem_tables.h"
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
-using ICMole::MoleExcept;
+using ICCore::Error;
 
 namespace ICIO
 {
@@ -168,7 +168,7 @@ Mol2Molecule applyLegacyConventions(Mol2Record&& record, ICCore::Diagnostics* di
     for (const Mol2BondLine& bond : record.bonds)
     {
         if (bond.atom1 >= molecule.atoms.size() || bond.atom2 >= molecule.atoms.size())
-            throw MoleExcept(2020703, "applyLegacyConventions", "Bond of an atom that was not read");
+            throw Error(2020703, "applyLegacyConventions", "Bond of an atom that was not read");
         if (bond.order == ICCore::BondOrder::DUMMY && diagnostics != nullptr)
             diagnostics->warning(ORIGIN, "dummy bond between atoms " + molecule.atoms[bond.atom1].name + " and "
                                          + molecule.atoms[bond.atom2].name);

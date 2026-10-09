@@ -13,7 +13,7 @@
 #include "headers/ICPharm/perception.h"
 #include "headers/ICPharm/pharmacophore.h"
 
-class NeighborSearch;
+namespace ICCore { class NeighborSearch; }
 
 namespace ICInteract
 {
@@ -54,7 +54,7 @@ public:
     const std::vector<Point>& points(PharmacophoreType type) const { return points_[slot(type)]; }
 
     /** @brief KD-tree on points(type) */
-    const NeighborSearch& search(PharmacophoreType type) const;
+    const ICCore::NeighborSearch& search(PharmacophoreType type) const;
 
     /**
      * @brief Fused ring system of each pharmacophore (rings sharing two atoms,
@@ -72,7 +72,7 @@ private:
     std::array<std::vector<Point>, ICPharm::NUM_PHARMACOPHORE_TYPES> points_;
 
     mutable std::array<std::once_flag, ICPharm::NUM_PHARMACOPHORE_TYPES> built_;
-    mutable std::array<std::unique_ptr<NeighborSearch>, ICPharm::NUM_PHARMACOPHORE_TYPES> search_;
+    mutable std::array<std::unique_ptr<ICCore::NeighborSearch>, ICPharm::NUM_PHARMACOPHORE_TYPES> search_;
     mutable std::once_flag              systemsBuilt_;
     mutable std::vector<std::uint32_t>  ringSystems_;
 };
