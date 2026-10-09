@@ -18,7 +18,7 @@
 #include <tuple>
 #include <unordered_map>
 
-#include "headers/ICTools/switch.h"
+#include "headers/ICCore/version.h"
 
 using namespace std;
 using namespace ICMole;

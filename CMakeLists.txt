@@ -1,10 +1,13 @@
 cmake_minimum_required(VERSION 3.13)
 
-# Project definition:
-# * Name: IChem
-# * Version: 5.3.14
-# * Languages: C and C++
+# Project definition: IChem, C and C++ (the version is given here only)
 project(IChem VERSION 5.3.14 LANGUAGES C CXX)
+
+# Release date of this version. With the project VERSION, it is the only place
+# where the version is written: headers/ICCore/version.h is generated from them.
+set(ICHEM_RELEASE_DATE "2026-09-30")
+configure_file(source/headers/ICCore/version.h.in
+               ${CMAKE_BINARY_DIR}/generated/headers/ICCore/version.h @ONLY)
 
 # CMake normally has NO build type set
 # This forces a debug build
@@ -195,6 +198,7 @@ set_target_properties(ichem_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(ichem_core
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/source
+        ${CMAKE_BINARY_DIR}/generated
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICCore
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICInteract
         ${CMAKE_CURRENT_SOURCE_DIR}/source/headers/ICMole
