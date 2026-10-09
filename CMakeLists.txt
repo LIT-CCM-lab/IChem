@@ -145,6 +145,9 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/site_geometry.cpp
 
     # Native readers (IChem 6 migration)
+    source/sources/ICIO/mol2_blocks.cpp
+    source/sources/ICIO/mol2_reader.cpp
+    source/sources/ICIO/mol2_conventions.cpp
     source/sources/ICIO/mol2_source.cpp
 
     # Native perception (IChem 6 migration)

@@ -172,3 +172,18 @@ add_test(
     NAME ICPerceive_parity
     COMMAND perception_parity_tests
 )
+
+# ICIO/mol2_blocks_test.cpp: MOL2 blocks, record reader and ICMole conventions
+add_executable(mol2_unit_tests
+    ICIO/mol2_blocks_test.cpp
+)
+
+target_link_libraries(mol2_unit_tests
+    PRIVATE
+        ichem_core
+)
+
+add_test(
+    NAME ICIO_mol2_unit
+    COMMAND mol2_unit_tests
+)

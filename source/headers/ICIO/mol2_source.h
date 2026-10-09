@@ -12,76 +12,22 @@
 #include "headers/ICCore/diagnostics.h"
 #include "headers/ICCore/perception.h"
 #include "headers/ICCore/sources.h"
+#include "headers/ICIO/mol2_conventions.h"
+#include "headers/ICIO/mol2_reader.h"
 
 /**
  * @file mol2_source.h
- * @brief Native reader of SYBYL MOL2 files.
+ * @brief Native reader of SYBYL MOL2 files: records of ICCore topologies and
+ * conformations.
  *
- * It reads the files as ICMole's MOL2 parser does (MoleReader,
- * MOL2Parser.cpp), so that a record gives the topology and conformation that
- * ICCore::recordFromLegacy builds from the legacy molecule: same atoms,
- * residues (numbers taken from the substructure names, residues of the same
- * chain, number and name merged), chains, bonds, coordinates rounded to 3
- * decimals, and the same error codes on malformed files.
+ * The files are read block by block (mol2_reader.h) and interpreted as ICMole
+ * does (mol2_conventions.h), so that a record gives the topology and
+ * conformation that ICCore::recordFromLegacy builds from the legacy molecule:
+ * same atoms, residues, chains, bonds, coordinates rounded to 3 decimals, and
+ * the same error codes on malformed files.
  */
 namespace ICIO
 {
-
-/** @brief One MOL2 record as read, before any perception */
-struct Mol2Molecule
-{
-    struct Residue
-    {
-        std::string   name;
-        std::int32_t  number = 0;
-        std::uint32_t chain  = 0;  /*!< Index in chains */
-    };
-
-    struct Atom
-    {
-        std::string   name;
-        std::string   type;           /*!< MOL2 type ("Co" read as "Co.oh") */
-        std::uint8_t  atomicNumber = 0;  /*!< From the MOL2 type, 0 when unknown */
-        std::int32_t  serial = 0;
-        ICCore::Vec3  position;       /*!< Rounded to 3 decimals */
-        double        charge = 0.0;
-        std::uint32_t residue = ICCore::NO_INDEX;  /*!< NO_INDEX: no substructure (the "UNK 1000" placeholder) */
-    };
-
-    struct Bond
-    {
-        std::uint32_t     atom1 = 0;
-        std::uint32_t     atom2 = 0;
-        ICCore::BondOrder order = ICCore::BondOrder::UNKNOWN;
-    };
-
-    std::string              name;
-    std::vector<std::string> chains;    /*!< In order of first appearance */
-    std::vector<Residue>     residues;  /*!< In substructure order */
-    std::vector<Atom>        atoms;
-    std::vector<Bond>        bonds;
-};
-
-/** @brief The records of a MOL2 file, one by one */
-class Mol2Reader
-{
-public:
-    /** @throw MoleExcept 2010303 when the file cannot be opened */
-    explicit Mol2Reader(const std::string& path, ICCore::Diagnostics* diagnostics = nullptr);
-    ~Mol2Reader();
-
-    /**
-     * @brief Next record (it may have no atom)
-     * @return false when the file has no record left
-     * @throw MoleExcept on a malformed record (legacy codes)
-     */
-    bool next(Mol2Molecule& molecule);
-
-private:
-    struct Cursor;
-    std::unique_ptr<Cursor> cursor_;
-    ICCore::Diagnostics*    diagnostics_;
-};
 
 /**
  * @brief Topology and conformation of molecules read together: one record,
@@ -108,6 +54,7 @@ public:
 private:
     Mol2Reader                                        reader_;
     std::string                                       path_;
+    ICCore::Diagnostics*                              diagnostics_;
     std::shared_ptr<const ICCore::PerceptionPipeline> pipeline_;
     ICCore::PerceptionOptions                         options_;
     std::size_t                                       numRecords_ = 0;

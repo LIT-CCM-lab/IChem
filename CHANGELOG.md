@@ -80,6 +80,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `test/`): ICMole is no longer used on the IFP path for MOL2 inputs. Reader
   warnings go to stderr, each one once (`WARNING|IFP: ...`); the residue
   notice `|ERROR NO DATA FOUND FOR : ...` no longer appears on stdout.
+- MOL2 reading (IFP): after the MOLECULE block, the blocks of a record may
+  come in any order. Files read before are read the same; these files are
+  now read or rejected differently:
+  - accepted: BOND before ATOM, other blocks (e.g. UNITY_ATOM_ATTR) between
+    ATOM and BOND, empty or comment lines after the atoms, no BOND block in
+    a record without bonds (these were rejected with error 2020408 or
+    2020409);
+  - a record without ATOM or BOND block ends at the next MOLECULE line (it
+    was read together with the next record: the file was rejected, or the
+    two records were read as one): rejected with 2010405 / 2010406 when its
+    counts need the block;
+  - a block repeated in a record replaces the previous one (the residues of
+    repeated SUBSTRUCTURE blocks were added together);
+  - a block cut by the end of the file is an unexpected end of block (2020601
+    for atoms, 2020501 for substructures; was 2020602 / 2020502);
+  - the last line of a file is read the same with or without a final
+    newline;
+  - error messages give the line number.
 
 ### Fixed
 
@@ -123,6 +141,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- MOL2 reader rebuilt block by block: one class per block (MOLECULE, ATOM,
+  BOND, SUBSTRUCTURE) with its data and how it is read (`mol2_blocks`), a
+  record reader driven by a table of block readers (`Mol2Format`: blocks
+  skipped, or read another way), and ICMole's interpretation (residue
+  numbers from substructure names, placeholder residue, elements) kept
+  apart in `mol2_conventions`. Only the lines of the current record are kept
+  in memory; reading takes about half the instructions it took (2rh1, 1500
+  poses). `mol2_unit_tests` tests each block; `mol2_parity_tests` also reads
+  edge-case files with both readers.
 - New `ICPerceive` module: perceivers of the ICCore perception pipeline,
   ports of ICMole's MOL2 atom typing, ring perception and aromaticity, and
   residue classes (HETLIST); `perception_parity_tests --full` compares them
