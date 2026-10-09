@@ -1,10 +1,7 @@
 #include "headers/ICInteract/partner_frame.h"
 
 #include "headers/ICCore/error.h"
-#include "headers/ICCore/neighbor_search.h"
 #include "headers/ICInteract/geometry.h"
-
-using ICCore::NeighborSearch;
 
 namespace ICInteract
 {
@@ -16,18 +13,6 @@ PartnerFrame::PartnerFrame(std::shared_ptr<const ICPharm::PharmacophoreModel> mo
                            const ICCore::Conformation& conformation, const ICPharm::PharmacophoreNeeds& needs)
     : sites_(&model->sites()), conformation_(&conformation), pharmacophores_(std::move(model), conformation, needs)
 {
-    for (std::size_t t = 0; t < ICPharm::NUM_PHARMACOPHORE_TYPES; ++t)
-    {
-        const auto type = static_cast<PharmacophoreType>(t);
-        if (!needs.has(type)) continue;
-        const auto ofType = pharmacophores_.ofType(type);
-        points_[t].reserve(ofType.size());
-        for (const ICPharm::PharmacophoreIndex p : ofType)
-        {
-            const ICCore::Vec3 point = pharmacophores_.point(p);
-            points_[t].push_back({point.x, point.y, point.z});
-        }
-    }
 }
 
 PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
@@ -38,23 +23,23 @@ PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conform
 
 PartnerFrame::~PartnerFrame() = default;
 
-const std::vector<PartnerFrame::Point>& PartnerFrame::points(PharmacophoreType type) const
+void PartnerFrame::requireLocated(PharmacophoreType type) const
 {
     if (!pharmacophores_.located().has(type))
         throw ICCore::Error(5080101, "ICInteract::PartnerFrame",
                             "Points of " + std::string(ICPharm::typeName(type)) + " pharmacophores not computed");
-    return points_[slot(type)];
 }
 
-const NeighborSearch& PartnerFrame::search(PharmacophoreType type) const
+const ICCore::PointGrid& PartnerFrame::grid(PharmacophoreType type) const
 {
+    requireLocated(type);
     const std::size_t t = slot(type);
-    points(type);
     std::call_once(built_[t], [&]() {
-        search_[t] = std::make_unique<NeighborSearch>();
-        search_[t]->build(points_[t]);
+        std::vector<ICCore::Vec3> points;
+        for (const ICPharm::PharmacophoreIndex p : pharmacophores_.ofType(type)) points.push_back(pharmacophores_.point(p));
+        grids_[t] = ICCore::PointGrid(points, CELL_SIZE);
     });
-    return *search_[t];
+    return grids_[t];
 }
 
 std::span<const std::uint32_t> PartnerFrame::ringSystems() const
@@ -75,14 +60,13 @@ namespace
 
 /** @brief Heavy atoms of a conformation, and their points */
 void heavyAtoms(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
-                std::vector<AtomIndex>& atoms, std::vector<std::array<double, 3>>& points)
+                std::vector<AtomIndex>& atoms, std::vector<ICCore::Vec3>& points)
 {
     for (AtomIndex a = 0; a < sites.topology().numAtoms(); ++a)
     {
         if (sites.features(a).has(Feature::HYDROGEN)) continue;
         atoms.push_back(a);
-        const ICCore::Vec3 p = conformation.position(a);
-        points.push_back({p.x, p.y, p.z});
+        points.push_back(conformation.position(a));
     }
 }
 
@@ -103,17 +87,18 @@ InterfaceRegions selectInterface(const ICCore::SiteIndex& a, const ICCore::Confo
                                  double cutoff)
 {
     std::vector<AtomIndex> atomsA, atomsB;
-    std::vector<std::array<double, 3>> pointsA, pointsB;
+    std::vector<ICCore::Vec3> pointsA, pointsB;
     heavyAtoms(a, conformationA, atomsA, pointsA);
     heavyAtoms(b, conformationB, atomsB, pointsB);
 
-    NeighborSearch search;
-    search.build(pointsA);
+    const ICCore::PointGrid grid(pointsA, PartnerFrame::CELL_SIZE);
+    std::vector<ICCore::PointGrid::Hit> hits;
+    for (std::size_t k = 0; k < pointsB.size(); ++k) grid.search(pointsB[k], cutoff, static_cast<std::uint32_t>(k), hits);
     std::vector<AtomIndex> contactA, contactB;
-    for (const NeighborSearch::Contact& c : search.query(pointsB, cutoff))
+    for (const ICCore::PointGrid::Hit& hit : hits)
     {
-        contactA.push_back(atomsA[static_cast<std::size_t>(c.protein_idx)]);
-        contactB.push_back(atomsB[static_cast<std::size_t>(c.ligand_idx)]);
+        contactA.push_back(atomsA[hit.point]);
+        contactB.push_back(atomsB[hit.query]);
     }
     return {wholeResidues(a.topology(), contactA), wholeResidues(b.topology(), contactB)};
 }

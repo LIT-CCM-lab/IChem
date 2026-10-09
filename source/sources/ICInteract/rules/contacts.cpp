@@ -1,10 +1,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "headers/ICCore/neighbor_search.h"
 #include "headers/ICInteract/rules.h"
 
-using ICCore::NeighborSearch;
 
 namespace ICInteract
 {
@@ -14,20 +12,26 @@ void findContacts(const PartnerFrame& a, PharmacophoreType typeA,
                   double cutoff, std::vector<Contact>& contacts)
 {
     contacts.clear();
-    const std::vector<PartnerFrame::Point>& queries = b.points(typeB);
-    if (queries.empty() || a.points(typeA).empty()) return;
-
+    a.requireLocated(typeA);
+    b.requireLocated(typeB);
     const auto ofA = a.pharmacophores().ofType(typeA);
     const auto ofB = b.pharmacophores().ofType(typeB);
+    if (ofA.empty() || ofB.empty()) return;
 
-    // The KD-tree keeps the points strictly closer than its radius; the
+    // The search keeps the points strictly closer than its radius; the
     // cutoff itself is included
-    for (const NeighborSearch::Contact& hit : a.search(typeA).query(queries, cutoff + 1e-6))
+    thread_local std::vector<ICCore::PointGrid::Hit> hits;
+    hits.clear();
+    const ICCore::PointGrid& grid = a.grid(typeA);
+    const double radius = cutoff + 1e-6;
+    for (std::size_t k = 0; k < ofB.size(); ++k)
+        grid.search(b.pharmacophores().point(ofB[k]), radius, static_cast<std::uint32_t>(k), hits);
+
+    for (const ICCore::PointGrid::Hit& hit : hits)
     {
-        const double distance = std::sqrt(hit.distance_squared);
+        const double distance = std::sqrt(hit.distanceSquared);
         if (distance > cutoff) continue;
-        contacts.push_back({ofA[static_cast<std::size_t>(hit.protein_idx)],
-                            ofB[static_cast<std::size_t>(hit.ligand_idx)], distance});
+        contacts.push_back({ofA[hit.point], ofB[hit.query], distance});
     }
 }
 

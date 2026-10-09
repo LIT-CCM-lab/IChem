@@ -302,11 +302,11 @@ void testNeeds()
     const ICPharm::PerceptionRules rules = ICPharm::PerceptionRules::defaults();
     const PartnerFrame frame(rules.model(a.sites()), a.conformation(),
                              PharmacophoreNeeds().add(PharmacophoreType::HYDROPHOBIC));
-    CHECK(frame.points(PharmacophoreType::HYDROPHOBIC).empty());
+    CHECK(frame.grid(PharmacophoreType::HYDROPHOBIC).size() == 0);
     unsigned int code = 0;
     try
     {
-        frame.points(PharmacophoreType::HB_DONOR);
+        frame.grid(PharmacophoreType::HB_DONOR);
     }
     catch (ICCore::Error& e)
     {

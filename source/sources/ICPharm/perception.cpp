@@ -4,26 +4,21 @@
 #include <array>
 
 #include "headers/ICCore/error.h"
-#include "headers/ICCore/neighbor_search.h"
 #include "headers/ICPharm/rules.h"
-
-using ICCore::NeighborSearch;
 
 namespace ICPharm
 {
 
 Environment::Environment(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation)
-    : search_(std::make_unique<NeighborSearch>())
 {
-    std::vector<std::array<double, 3>> points;
+    std::vector<Vec3> points;
     for (AtomIndex a = 0; a < sites.topology().numAtoms(); ++a)
     {
         if (sites.features(a).has(ICCore::Feature::HYDROGEN)) continue;
         atoms_.push_back(a);
-        const Vec3 p = conformation.position(a);
-        points.push_back({p.x, p.y, p.z});
+        points.push_back(conformation.position(a));
     }
-    search_->build(points);
+    grid_ = ICCore::PointGrid(points, 4.0);
 }
 
 Environment::~Environment() = default;
@@ -31,8 +26,10 @@ Environment::~Environment() = default;
 void Environment::neighbours(const Vec3& point, double radius, std::vector<AtomIndex>& atoms) const
 {
     atoms.clear();
-    for (const NeighborSearch::Contact& hit : search_->query({{point.x, point.y, point.z}}, radius))
-        atoms.push_back(atoms_[static_cast<std::size_t>(hit.protein_idx)]);
+    thread_local std::vector<ICCore::PointGrid::Hit> hits;
+    hits.clear();
+    grid_.search(point, radius, 0, hits);
+    for (const ICCore::PointGrid::Hit& hit : hits) atoms.push_back(atoms_[hit.point]);
 }
 
 void PharmacophoreRule::locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,

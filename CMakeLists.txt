@@ -115,7 +115,8 @@ endfunction()
 # ---- IChem 6 modules ----
 
 # Foundation and molecular model: errors, diagnostics, chemistry tables,
-# KD-tree search, topology / conformation, entities, perception framework
+# KD-tree and cell grid searches, topology / conformation, entities,
+# perception framework
 ichem_module(ICCore
     SOURCES
         source/sources/ICCore/core_types.cpp
@@ -123,7 +124,11 @@ ichem_module(ICCore
         source/sources/ICCore/entity.cpp
         source/sources/ICCore/sites.cpp
         source/sources/ICCore/site_geometry.cpp
+        source/sources/ICCore/point_grid.cpp
+        source/sources/ICCore/simd_within.cpp
 )
+# The distance kernels give the same bits in every version: no fused multiply-add
+set_source_files_properties(source/sources/ICCore/simd_within.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 
 # Native readers
 ichem_module(ICIO

@@ -7,10 +7,10 @@
 #include <vector>
 
 #include "headers/ICCore/conformation.h"
+#include "headers/ICCore/point_grid.h"
 #include "headers/ICCore/sites.h"
 #include "headers/ICPharm/pharmacophore.h"
 
-namespace ICCore { class NeighborSearch; }
 
 /**
  * @file perception.h
@@ -36,8 +36,8 @@ public:
     void neighbours(const Vec3& point, double radius, std::vector<AtomIndex>& atoms) const;
 
 private:
-    std::vector<AtomIndex>          atoms_;
-    std::unique_ptr<ICCore::NeighborSearch> search_;
+    std::vector<AtomIndex> atoms_;
+    ICCore::PointGrid      grid_;
 };
 
 /**

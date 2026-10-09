@@ -9,11 +9,11 @@
 #include <vector>
 
 #include "headers/ICCore/conformation.h"
+#include "headers/ICCore/point_grid.h"
 #include "headers/ICCore/sites.h"
 #include "headers/ICPharm/perception.h"
 #include "headers/ICPharm/pharmacophore.h"
 
-namespace ICCore { class NeighborSearch; }
 
 namespace ICInteract
 {
@@ -22,17 +22,17 @@ using ICPharm::PharmacophoreType;
 
 /**
  * @brief One partner conformation prepared for detection: its pharmacophores
- * and, for each pharmacophore type, the points of its pharmacophores and a
- * KD-tree on them.
+ * and, for each located pharmacophore type, a cell grid of their points.
  *
- * A frame is immutable once built (the KD-trees are built on first use, in a
+ * A frame is immutable once built (the grids are built on first use, in a
  * thread-safe way): a receptor conformation paired with many ligand
  * conformations is prepared once and shared by the threads.
  */
 class PartnerFrame
 {
 public:
-    using Point = std::array<double, 3>;
+    /** @brief Edge of the grid cells (Angstrom) */
+    static constexpr double CELL_SIZE = 4.0;
 
     /**
      * @param model Pharmacophores of the molecule (PerceptionRules::model), valid for this conformation
@@ -58,11 +58,14 @@ public:
     const ICCore::Conformation&      conformation()   const { return *conformation_; }
     const ICPharm::PharmacophoreSet& pharmacophores() const { return pharmacophores_; }
 
-    /** @brief Points of the pharmacophores of a located type, in PharmacophoreSet::ofType order */
-    const std::vector<Point>& points(PharmacophoreType type) const;
+    /** @brief Throws when the points of a type were not computed (not in the needs of the frame) */
+    void requireLocated(PharmacophoreType type) const;
 
-    /** @brief KD-tree on points(type) */
-    const ICCore::NeighborSearch& search(PharmacophoreType type) const;
+    /**
+     * @brief Grid of the points of the pharmacophores of a located type; the
+     * point indices are positions in PharmacophoreSet::ofType(type)
+     */
+    const ICCore::PointGrid& grid(PharmacophoreType type) const;
 
     /**
      * @brief Fused ring system of each pharmacophore (rings sharing two atoms,
@@ -77,10 +80,9 @@ private:
     const ICCore::SiteIndex*    sites_;
     const ICCore::Conformation* conformation_;
     ICPharm::PharmacophoreSet   pharmacophores_;
-    std::array<std::vector<Point>, ICPharm::NUM_PHARMACOPHORE_TYPES> points_;
 
-    mutable std::array<std::once_flag, ICPharm::NUM_PHARMACOPHORE_TYPES> built_;
-    mutable std::array<std::unique_ptr<ICCore::NeighborSearch>, ICPharm::NUM_PHARMACOPHORE_TYPES> search_;
+    mutable std::array<std::once_flag, ICPharm::NUM_PHARMACOPHORE_TYPES>   built_;
+    mutable std::array<ICCore::PointGrid, ICPharm::NUM_PHARMACOPHORE_TYPES> grids_;
     mutable std::once_flag              systemsBuilt_;
     mutable std::vector<std::uint32_t>  ringSystems_;
 };

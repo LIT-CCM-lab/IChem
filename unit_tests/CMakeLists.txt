@@ -48,6 +48,24 @@ add_test(
     COMMAND core_unit_tests
 )
 
+# ICCore/point_grid_test.cpp: cell grid search and distance kernels against
+# brute force and the KD-tree (compiled without fused multiply-add, as the kernels)
+add_executable(grid_unit_tests
+    ICCore/point_grid_test.cpp
+)
+
+target_link_libraries(grid_unit_tests
+    PRIVATE
+        ICCore
+)
+
+set_source_files_properties(ICCore/point_grid_test.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+
+add_test(
+    NAME ICCore_grid_unit
+    COMMAND grid_unit_tests
+)
+
 # ICPharm/pharm_test.cpp: pharmacophore perception, on test/dataset files
 add_executable(pharm_unit_tests
     ICPharm/pharm_test.cpp
