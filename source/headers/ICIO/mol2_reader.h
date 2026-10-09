@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <fstream>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -59,6 +60,17 @@ private:
 };
 
 /**
+ * @brief The text of one record: its lines, from its MOLECULE line up to the
+ * next one, carriage returns removed as MoleReader::getLine does
+ */
+struct Mol2Text
+{
+    std::string                                       text;       /*!< The lines, one after the other */
+    std::vector<std::pair<std::size_t, std::size_t>> lines;      /*!< Offset and length of each line in text */
+    std::size_t                                       firstLine = 0;  /*!< Line number of the MOLECULE line (from 1) */
+};
+
+/**
  * @brief The records of a MOL2 file, one by one. Only the lines of the
  * current record are held in memory.
  *
@@ -74,30 +86,48 @@ public:
     explicit Mol2Reader(const std::string& path, Mol2Format format = Mol2Format::standard());
 
     /**
-     * @brief Next record (it may have no atom)
+     * @brief Next record (it may have no atom): nextText then parse
      * @return false when the file has no record left
      */
     bool next(Mol2Record& record);
 
+    /**
+     * @brief Text of the next record, without reading its blocks
+     * @return false when the file has no record left
+     * @throw ICCore::Error 2010405 when the file has no record at all
+     */
+    bool nextText(Mol2Text& text);
+
+    /**
+     * @brief Blocks of a record text (independent of the reading position:
+     * texts may be parsed in any order, by any thread). Errors carry the
+     * record line and the file in their trace.
+     */
+    void parse(const Mol2Text& text, Mol2Record& record) const;
+
+    const std::string& path() const { return path_; }
+
 private:
-    /** @brief Next line of the file, carriage returns removed as MoleReader::getLine does */
-    bool readLine(std::string& line);
+    /** @brief Next line of the file appended to `out`; false at the end of the file */
+    bool appendLine(std::string& out);
 
-    /** @brief Line i of the current record (buffers are reused) */
-    std::string& line(std::size_t i);
+    /** @brief Next block of the file in the buffer; false at its end */
+    bool fill();
 
-    void readRecord(Mol2Record& record);
+    void readRecord(std::span<const std::string_view> lines, std::size_t firstLine, Mol2Record& record) const;
 
-    std::ifstream            input_;
-    std::string              path_;
-    Mol2Format               format_;
-    std::vector<std::string> lines_;              // lines of the current record, from its MOLECULE line
-    std::size_t              numLines_   = 0;
-    std::size_t              lineNumber_ = 0;     // lines read from the file
-    std::size_t              recordLine_ = 0;     // line number of lines_[0]
-    std::size_t              nextRecordLine_ = 0;
-    bool                     nextRecord_ = false; // lines_[numLines_] is the MOLECULE line of the next record
-    std::size_t              numRecords_ = 0;
+    std::ifstream     input_;
+    std::string       path_;
+    Mol2Format        format_;
+    std::vector<char> buffer_;
+    std::size_t       position_ = 0;          // next character of buffer_
+    std::size_t       end_      = 0;          // characters in buffer_
+    Mol2Text          current_;               // text of the record read by next()
+    std::string       nextMolecule_;          // MOLECULE line of the next record, when already read
+    bool              hasNextMolecule_ = false;
+    std::size_t       nextMoleculeLine_ = 0;
+    std::size_t       lineNumber_ = 0;        // lines read from the file
+    std::size_t       numRecords_ = 0;        // texts read
 };
 
 }

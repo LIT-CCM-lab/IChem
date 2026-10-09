@@ -203,6 +203,20 @@ bool ringIsPlanar(const ICCore::Conformation& conf, const std::vector<AtomIndex>
     return maxdev < tol;
 }
 
+/** @brief Every ring atom sp2, but one lone pair donor whose ring neighbours are sp2 (topology only) */
+bool ringIsSp2(const Topology& top, const std::vector<AtomIndex>& ring)
+{
+    bool allSp2 = ring.size() >= 3;
+    std::size_t numDonors = 0;
+    for (std::size_t i = 0; allSp2 && i < ring.size(); ++i)
+    {
+        if (atomIsSp2(top, ring[i])) continue;
+        if (isLonePairDonor(top, ring[i]) && ++numDonors == 1 && ringNeighboursSp2(top, ring[i], ring)) continue;
+        allSp2 = false;
+    }
+    return allSp2;
+}
+
 /** @brief Molecule::addCycle: flags, aromaticity and group of one ring (atoms in atom order) */
 void addCycle(const std::vector<AtomIndex>& ring, const ICCore::Conformation* reference,
               const ICCore::PerceptionOptions& options, ICCore::AnnotationWriter& out)
@@ -238,15 +252,7 @@ void addCycle(const std::vector<AtomIndex>& ring, const ICCore::Conformation* re
     {
         if (reference == nullptr)
             throw Error(5060101, "ICPerceive::LegacyRingPerceiver", "Aromaticity needs the reference conformation");
-        bool allSp2 = n >= 3;
-        std::size_t numDonors = 0;
-        for (std::size_t i = 0; allSp2 && i < n; ++i)
-        {
-            if (atomIsSp2(top, ring[i])) continue;
-            if (isLonePairDonor(top, ring[i]) && ++numDonors == 1 && ringNeighboursSp2(top, ring[i], ring)) continue;
-            allSp2 = false;
-        }
-        aromatic = allSp2 && ringIsPlanar(*reference, ring);
+        aromatic = ringIsSp2(top, ring) && ringIsPlanar(*reference, ring);
     }
 
     if (aromatic)
@@ -263,6 +269,31 @@ void addCycle(const std::vector<AtomIndex>& ring, const ICCore::Conformation* re
     out.addGroup(std::move(group), ring);
 }
 
+}
+
+bool LegacyRingPerceiver::readsConformation(const ICCore::PerceptionOptions& options) const
+{
+    return options.aromaticity == ICCore::AromaticityModel::SP2_PLANAR;
+}
+
+bool LegacyRingPerceiver::sameResult(const Topology& top, const ICCore::Conformation& conformation,
+                                     const ICCore::PerceptionOptions& options) const
+{
+    if (!readsConformation(options)) return true;
+
+    // The rings come from the graph only; their aromaticity from the sp2
+    // test (topology) and the planarity (conformation), as addCycle decides
+    std::vector<AtomIndex> ring;
+    for (ICCore::GroupIndex g = 0; g < top.numGroups(); ++g)
+    {
+        const ICCore::AtomGroup& group = top.group(g);
+        if (group.kind != ICCore::GroupKind::RING || group.source != ICCore::AnnotationSource::CONNECTIVITY) continue;
+        const auto atoms = top.groupAtoms(g);
+        ring.assign(atoms.begin(), atoms.end());
+        const bool aromatic = ringIsSp2(top, ring) && ringIsPlanar(conformation, ring);
+        if (aromatic != group.flags.has(ICCore::GroupFlag::AROMATIC)) return false;
+    }
+    return true;
 }
 
 void LegacyRingPerceiver::perceive(const ICCore::Conformation* reference, const ICCore::PerceptionOptions& options,

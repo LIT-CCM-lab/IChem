@@ -61,6 +61,9 @@ public:
     void perceive(const ICCore::Conformation* reference, const ICCore::PerceptionOptions& options,
                   ICCore::AnnotationWriter& out) const override;
 
+    /** @brief The topology alone */
+    bool readsConformation(const ICCore::PerceptionOptions&) const override { return false; }
+
 private:
     std::shared_ptr<const ResidueDictionary> dictionary_;
     ICCore::Diagnostics*                     diagnostics_;

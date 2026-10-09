@@ -111,7 +111,8 @@ ICCore::Record legacyReceptor(const std::string& path) {
 
 InputReader::InputReader(ICCore::AromaticityModel aromaticity)
     : diagnostics_(std::make_unique<StderrDiagnostics>()),
-      pipeline_(ICPerceive::mol2Pipeline(diagnostics_.get())) {
+      dictionary_(ICPerceive::ResidueDictionary::fromInstallation()),
+      pipeline_(ICPerceive::mol2Pipeline(diagnostics_.get(), dictionary_)) {
     options_.aromaticity = aromaticity;
 }
 
@@ -128,7 +129,12 @@ ICCore::Record InputReader::receptor(const std::string& path) const {
 
 std::unique_ptr<ICCore::RecordSource> InputReader::ligands(const std::string& path) const {
     if (!isMol2(path)) return ICLegacyBridge::openLegacyLigands(path);
-    return std::make_unique<ICIO::Mol2Source>(path, pipeline_, options_, diagnostics_.get());
+    // Docked poses of one molecule share its topology (ICIO::Mol2Source)
+    const std::shared_ptr<const ICPerceive::ResidueDictionary> dictionary = dictionary_;
+    const ICIO::PipelineFactory factory = [dictionary](ICCore::Diagnostics* diagnostics) {
+        return ICPerceive::mol2Pipeline(diagnostics, dictionary);
+    };
+    return std::make_unique<ICIO::Mol2Source>(path, factory, options_, diagnostics_.get());
 }
 
 void loadReceptors(const InputReader& reader,

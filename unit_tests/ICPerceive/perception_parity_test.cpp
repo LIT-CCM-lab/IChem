@@ -30,7 +30,7 @@ namespace
 {
 
 int failures = 0;
-std::size_t records = 0, receptors = 0, atoms = 0, rings = 0, residues = 0;
+std::size_t records = 0, receptors = 0, atoms = 0, rings = 0, residues = 0, sharedTopologies = 0;
 ICCore::PerceptionOptions perceptionOptions;
 
 // Atom properties perceived by the native pipeline (all)
@@ -102,7 +102,7 @@ bool sameAnnotations(const ICCore::Topology& legacy, const ICCore::Topology& nat
     return same && sameRings && sameClasses;
 }
 
-void compareLigandRecords(const std::string& path, const std::shared_ptr<const ICCore::PerceptionPipeline>& pipeline)
+void compareLigandRecords(const std::string& path)
 {
     std::vector<ICCore::Record> legacy, native;
     try
@@ -113,9 +113,21 @@ void compareLigandRecords(const std::string& path, const std::shared_ptr<const I
     }
     catch (...) { return; }  // malformed: checked by mol2_parity_tests
 
-    ICIO::Mol2Source source(path, pipeline, perceptionOptions);
+    // Read as the IFP does: successive records of the same structure share
+    // its topology when their perception would give the same annotations
+    static const std::shared_ptr<const ICPerceive::ResidueDictionary> dictionary =
+        ICPerceive::ResidueDictionary::fromInstallation();
+    const ICIO::PipelineFactory factory = [](ICCore::Diagnostics* diagnostics) {
+        return ICPerceive::mol2Pipeline(diagnostics, dictionary);
+    };
+    ICIO::Mol2Source source(path, factory, perceptionOptions);
     ICCore::Record record;
-    while (source.next(record)) { native.push_back(std::move(record)); record = ICCore::Record{}; }
+    while (source.next(record))
+    {
+        if (!native.empty() && native.back().topology == record.topology) ++sharedTopologies;
+        native.push_back(std::move(record));
+        record = ICCore::Record{};
+    }
 
     if (legacy.size() != native.size())
     {
@@ -182,7 +194,7 @@ int main(int argc, char** argv)
                                                       : ICCore::AromaticityModel::SP2_PLANAR;
             for (const fs::path& f : files)
             {
-                compareLigandRecords(f.string(), pipeline);
+                compareLigandRecords(f.string());
                 compareReceptor(f.string(), pipeline);
             }
         }
@@ -194,8 +206,8 @@ int main(int argc, char** argv)
     }
 
     std::cout << files.size() << " files, 2 aromaticity models: " << records << " records, " << receptors
-              << " receptors, " << atoms << " atoms, " << rings << " rings, " << residues << " residues compared"
-              << std::endl;
+              << " receptors, " << atoms << " atoms, " << rings << " rings, " << residues << " residues compared ("
+              << sharedTopologies << " records sharing the topology of the previous one)" << std::endl;
     if (failures != 0)
     {
         std::cerr << "[FAILED] " << failures << " difference(s)" << std::endl;

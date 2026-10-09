@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -42,22 +43,45 @@ ICCore::Record buildRecord(std::span<const Mol2Molecule> molecules, ICCore::Conf
                            const ICCore::PerceptionPipeline* pipeline = nullptr,
                            const ICCore::PerceptionOptions& options = {});
 
+/** @brief A perception pipeline whose perceivers report to the given diagnostics */
+using PipelineFactory = std::function<std::shared_ptr<const ICCore::PerceptionPipeline>(ICCore::Diagnostics*)>;
+
 /** @brief One record per MOL2 record with atoms (as ICLegacyBridge::LegacyFileSource) */
 class Mol2Source final : public ICCore::RecordSource
 {
 public:
+    /** @brief Every record perceived by `pipeline` (nullptr: none) */
     Mol2Source(const std::string& path, std::shared_ptr<const ICCore::PerceptionPipeline> pipeline = nullptr,
                ICCore::PerceptionOptions options = {}, ICCore::Diagnostics* diagnostics = nullptr);
+
+    /**
+     * @brief Records perceived by a pipeline made by `factory`. A record of the
+     * same structure as the previous one (atoms, types, charges, residues,
+     * bonds: docked poses) shares its topology when perceiving it would give
+     * the same annotations (PerceptionPipeline::validFor); the warnings of that
+     * perception are given again.
+     */
+    Mol2Source(const std::string& path, const PipelineFactory& factory, ICCore::PerceptionOptions options = {},
+               ICCore::Diagnostics* diagnostics = nullptr);
+
+    ~Mol2Source() override;
 
     bool next(ICCore::Record& record) override;
 
 private:
+    class Recorder;
+
     Mol2Reader                                        reader_;
     std::string                                       path_;
     ICCore::Diagnostics*                              diagnostics_;
+    std::unique_ptr<Recorder>                         recorder_;  // perception warnings (topology reuse)
     std::shared_ptr<const ICCore::PerceptionPipeline> pipeline_;
     ICCore::PerceptionOptions                         options_;
     std::size_t                                       numRecords_ = 0;
+
+    // Last perceived record, shared by the next records of the same structure
+    Mol2Molecule                                      previous_;
+    std::shared_ptr<const ICCore::Topology>           previousTopology_;
 };
 
 /**

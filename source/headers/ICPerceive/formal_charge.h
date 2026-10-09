@@ -26,6 +26,9 @@ public:
 
     void perceive(const ICCore::Conformation* reference, const ICCore::PerceptionOptions& options,
                   ICCore::AnnotationWriter& out) const override;
+
+    /** @brief The topology alone */
+    bool readsConformation(const ICCore::PerceptionOptions&) const override { return false; }
 };
 
 }

@@ -68,12 +68,38 @@ public:
     virtual void perceive(const Conformation* reference,
                           const PerceptionOptions& options,
                           AnnotationWriter& out) const = 0;
+
+    /**
+     * @brief True when perceive() reads the reference conformation with these
+     * options. By default true: a perceiver of the topology alone says false.
+     */
+    virtual bool readsConformation(const PerceptionOptions& /*options*/) const { return true; }
+
+    /**
+     * @brief For a perceiver reading the conformation: true when perceive()
+     * with `conformation` would write the annotations it wrote in `topology`,
+     * perceived with another conformation of the same structure (by default
+     * false: unknown).
+     */
+    virtual bool sameResult(const Topology& /*topology*/, const Conformation& /*conformation*/,
+                            const PerceptionOptions& /*options*/) const
+    {
+        return false;
+    }
 };
 
 class PerceptionPipeline
 {
 public:
     PerceptionPipeline& add(std::shared_ptr<const Perceiver> perceiver);
+
+    /**
+     * @brief True when perceiving the structure of `topology` with
+     * `conformation` would give the annotations of `topology`: every perceiver
+     * reading the conformation gives the same result (Perceiver::sameResult).
+     * A topology may then be shared by conformations of the same structure.
+     */
+    bool validFor(const Topology& topology, const Conformation& conformation, const PerceptionOptions& options) const;
 
     const std::vector<std::shared_ptr<const Perceiver>>& perceivers() const { return perceivers_; }
 

@@ -4,9 +4,11 @@
 // warnings).
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <string>
 #include <utility>
 #include <vector>
@@ -56,7 +58,12 @@ std::string errorMessage(F&& f)
 struct Text
 {
     std::vector<std::string> lines;
-    Mol2Section section(std::string_view tag = "") const { return Mol2Section(tag, lines, 10); }
+    Mol2Section section(std::string_view tag = "") const
+    {
+        views.assign(lines.begin(), lines.end());
+        return Mol2Section(tag, views, 10);
+    }
+    mutable std::vector<std::string_view> views;
 };
 
 bool same(const ICCore::Vec3& a, const ICCore::Vec3& b)
@@ -67,6 +74,53 @@ bool same(const ICCore::Vec3& a, const ICCore::Vec3& b)
 ////////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////// BLOCKS /////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////
+
+/** @brief Numbers as atof / atoi give them, bit for bit, for any field */
+void testNumbers()
+{
+    auto sameReal = [](const std::string& text) {
+        const double expected = std::atof(text.c_str());
+        const double actual = mol2Real(text);
+        const bool ok = std::memcmp(&expected, &actual, sizeof(double)) == 0;
+        if (!ok) std::cerr << "mol2Real(\"" << text << "\") = " << actual << ", atof: " << expected << std::endl;
+        return ok;
+    };
+    auto sameInteger = [](const std::string& text) {
+        const bool ok = mol2Integer(text) == std::atoi(text.c_str());
+        if (!ok) std::cerr << "mol2Integer(\"" << text << "\") = " << mol2Integer(text) << std::endl;
+        return ok;
+    };
+
+    for (const char* text : {"0", "-0", "+0", "0.000", "-0.000", "1.", "-1.", ".5", "-.5", "+.5", ".", "-", "+", "",
+                             "12.345", "-12.345", "1e3", "1E-2", "-1.5e+2", "0x1p3", "inf", "-nan", "1.2.3",
+                             "12abc", "--1", "1-", "00000000000000000001.5", "123456789012345.6", "12345678901234.5",
+                             "0.0000000000000000000001", "0.00000000000000000000001", "1.5000000000000000000000",
+                             "99999999999999.9", "0.1", "0.2", "0.3", "1.000000000000001", "3.141592653589793",
+                             "-179.995", "89.9995", "1\r", "4.2\t"})
+    {
+        CHECK(sameReal(text));
+        CHECK(sameInteger(text));
+    }
+    for (const char* text : {"123456789", "-123456789", "1234567890", "2147483647", "-2147483648", "+42", "0012", "7a"})
+        CHECK(sameInteger(text));
+
+    // Random decimals as MOL2 files write them, and longer ones
+    std::mt19937_64 random(42);
+    std::uniform_int_distribution<int> digit(0, 9), length(0, 9), coin(0, 3);
+    int failed = 0;
+    for (int n = 0; n < 2000000 && failed < 10; ++n)
+    {
+        std::string text;
+        if (coin(random) == 0) text += '-';
+        const int before = length(random) % 5, after = length(random) + (coin(random) == 0 ? 12 : 0);
+        for (int k = 0; k < before; ++k) text += static_cast<char>('0' + digit(random));
+        if (coin(random) != 0) text += '.';
+        for (int k = 0; k < after; ++k) text += static_cast<char>('0' + digit(random));
+        if (!sameReal(text)) ++failed;
+        if (!sameInteger(text)) ++failed;
+    }
+    CHECK(failed == 0);
+}
 
 void testMarkers()
 {
@@ -290,6 +344,61 @@ void testReader()
         "@<TRIPOS>MOLECULE\nLIG\r\r\n 3 2 2\nSMALL\n" + ATOMS + BONDS + SUBSTRUCTURES));
     CHECK(doubled.size() == 1 && doubled[0].molecule.name == "LIG");  // trimmed
 
+    // Carriage returns anywhere in a line: removed as MoleReader::getLine does
+    {
+        auto getLine = [](std::string line) {
+            const std::size_t length = line.length();
+            for (std::size_t i = 0; i < length && i < line.length(); ++i)
+                if (line[i] == '\r') line.replace(i, 1, "");
+            return line;
+        };
+        std::vector<std::string> patterns;
+        for (int mask = 0; mask < (1 << 8); ++mask)  // every mix of 'a' and '\r' up to 8 characters
+            for (int length = 1; length <= 8; ++length)
+            {
+                std::string line;
+                for (int k = 0; k < length; ++k) line += (mask >> k) & 1 ? '\r' : 'a';
+                patterns.push_back(line);
+            }
+        std::string content = MOLECULE + "@<TRIPOS>COMMENT\n";
+        for (const std::string& line : patterns) content += "x" + line + "y\n";
+        std::vector<std::string> comments;
+        Mol2Format format = Mol2Format::standard();
+        format.set("COMMENT", [&comments](const Mol2Section& section, Mol2Record&) {
+            for (const std::string_view line : section.lines()) comments.emplace_back(line);
+        });
+        readAll(files.write("cr.mol2", content + ATOMS + BONDS), format);
+        bool allSame = comments.size() == patterns.size();
+        for (std::size_t k = 0; allSame && k < patterns.size(); ++k)
+            allSame = comments[k] == getLine("x" + patterns[k] + "y");
+        CHECK(allSame);
+    }
+
+    // Lines longer than the read buffer, and files of many buffers
+    const std::string longComment = "# " + std::string(200000, 'x') + "\n";
+    const std::vector<Mol2Record> longLine = readAll(files.write("long.mol2",
+        longComment + MOLECULE + "@<TRIPOS>COMMENT\n" + longComment + ATOMS + BONDS + SUBSTRUCTURES + longComment));
+    CHECK(longLine.size() == 1 && sameRecord(longLine[0], reference[0]));
+    std::string many;
+    for (int k = 0; k < 3000; ++k) many += MOLECULE + ATOMS + BONDS + SUBSTRUCTURES;
+    const std::vector<Mol2Record> manyRecords = readAll(files.write("many.mol2", many));
+    bool allSame = manyRecords.size() == 3000;
+    for (const Mol2Record& record : manyRecords) allSame = allSame && sameRecord(record, reference[0]);
+    CHECK(allSame);
+    // Empty lines, a NUL character kept in a name, and record texts
+    const std::vector<Mol2Record> nul = readAll(files.write("nul.mol2",
+        "\n\n@<TRIPOS>MOLECULE\nLI" + std::string(1, '\0') + "G\n 3 2 2\nSMALL\n\n" + ATOMS + BONDS + SUBSTRUCTURES));
+    CHECK(nul.size() == 1 && nul[0].molecule.name == "LI" + std::string(1, '\0') + "G");
+    {
+        Mol2Reader reader(files.write("texts.mol2", "header\n" + MOLECULE + ATOMS + BONDS + "\n" + MOLECULE + ATOMS + BONDS));
+        Mol2Text first, second, none;
+        CHECK(reader.nextText(first) && reader.nextText(second) && !reader.nextText(none));
+        CHECK(first.firstLine == 2 && second.firstLine == 2 + first.lines.size());
+        Mol2Record parsed;
+        reader.parse(second, parsed);
+        CHECK(sameAtoms(parsed.atoms, reference[0].atoms));
+    }
+
     // Record errors
     CHECK(errorCode([&] { readAll(files.write("e1.mol2", "")); }) == 2010405);
     CHECK(errorCode([&] { readAll(files.write("e2.mol2", "no record\n")); }) == 2010405);
@@ -335,7 +444,7 @@ void testFormat()
     std::vector<std::string> comments;
     format = Mol2Format::standard();
     format.set("COMMENT", [&comments](const Mol2Section& section, Mol2Record&) {
-        for (const std::string& line : section.lines()) comments.push_back(line);
+        for (const std::string_view line : section.lines()) comments.emplace_back(line);
     });
     records = readAll(path, format);
     CHECK(records.size() == 1 && records[0].bonds.size() == 2);
@@ -437,6 +546,7 @@ void testConventions()
 
 int main()
 {
+    testNumbers();
     testMarkers();
     testMoleculeBlock();
     testAtomBlock();

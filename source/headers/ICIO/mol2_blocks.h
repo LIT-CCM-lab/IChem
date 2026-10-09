@@ -25,6 +25,12 @@
 namespace ICIO
 {
 
+/** @brief std::atof of a field (a plain decimal is converted directly, to the same value) */
+double mol2Real(std::string_view field);
+
+/** @brief std::atoi of a field (a plain integer is converted directly) */
+int mol2Integer(std::string_view field);
+
 /** @brief A line containing "@<TRIPOS>" starts a section */
 bool isMol2Marker(std::string_view line);
 
@@ -40,19 +46,19 @@ public:
      * @param lines      Lines following the marker line
      * @param markerLine Line number of the marker in the file (from 1)
      */
-    Mol2Section(std::string_view tag, std::span<const std::string> lines, std::size_t markerLine)
+    Mol2Section(std::string_view tag, std::span<const std::string_view> lines, std::size_t markerLine)
         : tag_(tag), lines_(lines), markerLine_(markerLine) {}
 
     std::string_view             tag()   const { return tag_; }
-    std::span<const std::string> lines() const { return lines_; }
+    std::span<const std::string_view> lines() const { return lines_; }
 
     /** @brief Line number in the file of the line i of the section */
     std::size_t lineNumber(std::size_t i) const { return markerLine_ + 1 + i; }
 
 private:
-    std::string_view             tag_;
-    std::span<const std::string> lines_;
-    std::size_t                  markerLine_;
+    std::string_view                  tag_;
+    std::span<const std::string_view> lines_;
+    std::size_t                       markerLine_;
 };
 
 /** @brief "@<TRIPOS>MOLECULE": name, counts and molecule type */

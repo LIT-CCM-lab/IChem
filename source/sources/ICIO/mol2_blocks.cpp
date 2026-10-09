@@ -34,6 +34,65 @@ auto convert(std::string_view field, F f)
     return f(std::string(field).c_str());
 }
 
+/** @brief Powers of ten exactly representable as doubles */
+constexpr double EXACT_POWERS_OF_TEN[] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,  1e8,  1e9,  1e10, 1e11,
+                                          1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
+
+/**
+ * @brief A plain decimal "[+-]digits[.digits]" with at most 15 significant
+ * digits and 22 decimals, as mantissa / 10^decimals: both are exact doubles,
+ * so the one rounding of the division gives the correctly rounded value that
+ * strtod returns (Clinger's fast path). False for any other text.
+ */
+bool plainDecimal(std::string_view text, double& value)
+{
+    std::size_t i = 0;
+    bool negative = false;
+    if (i < text.size() && (text[i] == '-' || text[i] == '+')) negative = text[i++] == '-';
+
+    std::uint64_t mantissa = 0;
+    int significant = 0, decimals = 0, digits = 0;
+    bool point = false;
+    for (; i < text.size(); ++i)
+    {
+        const char c = text[i];
+        if (c == '.' && !point)
+        {
+            point = true;
+            continue;
+        }
+        if (c < '0' || c > '9') return false;
+        ++digits;
+        if (point) ++decimals;
+        if (mantissa == 0 && c == '0') continue;  // leading zero
+        if (++significant > 15) return false;
+        mantissa = 10 * mantissa + static_cast<std::uint64_t>(c - '0');
+    }
+    if (digits == 0 || decimals > 22) return false;
+
+    const double magnitude = static_cast<double>(mantissa) / EXACT_POWERS_OF_TEN[decimals];
+    value = negative ? -magnitude : magnitude;
+    return true;
+}
+
+/** @brief A plain integer "[+-]digits" of at most 9 digits */
+bool plainInteger(std::string_view text, int& value)
+{
+    std::size_t i = 0;
+    bool negative = false;
+    if (i < text.size() && (text[i] == '-' || text[i] == '+')) negative = text[i++] == '-';
+    if (i == text.size() || text.size() - i > 9) return false;
+    int magnitude = 0;
+    for (; i < text.size(); ++i)
+    {
+        const char c = text[i];
+        if (c < '0' || c > '9') return false;
+        magnitude = 10 * magnitude + (c - '0');
+    }
+    value = negative ? -magnitude : magnitude;
+    return true;
+}
+
 /** @brief Fields of a line, separated by spaces and tabs (no copy) */
 class Fields
 {
@@ -61,16 +120,10 @@ public:
     std::string text(std::size_t i) const { return std::string(view(i)); }
 
     /** @brief As std::atoi; `absent` when the line has fewer fields */
-    int integer(std::size_t i, int absent = 0) const
-    {
-        return i < count_ ? convert(fields_[i], [](const char* s) { return std::atoi(s); }) : absent;
-    }
+    int integer(std::size_t i, int absent = 0) const { return i < count_ ? mol2Integer(fields_[i]) : absent; }
 
     /** @brief As std::atof; `absent` when the line has fewer fields */
-    double real(std::size_t i, double absent = 0.0) const
-    {
-        return i < count_ ? convert(fields_[i], [](const char* s) { return std::atof(s); }) : absent;
-    }
+    double real(std::size_t i, double absent = 0.0) const { return i < count_ ? mol2Real(fields_[i]) : absent; }
 
     /** @brief Coordinate rounded to 3 decimals, as MOL2Parser reads it */
     double coordinate(std::size_t i) const { return std::round(1000 * real(i)) / 1000; }
@@ -96,9 +149,9 @@ public:
     explicit CountedLines(const Mol2Section& section) : section_(section) {}
 
     /** @brief Next line; nullptr at an "END" line or at the end of the section */
-    const std::string* next()
+    const std::string_view* next()
     {
-        const std::span<const std::string> lines = section_.lines();
+        const std::span<const std::string_view> lines = section_.lines();
         while (next_ < lines.size() && !lines[next_].empty() && lines[next_][0] == '#') ++next_;
         if (next_ == lines.size() || lines[next_] == "END") return nullptr;
         current_ = next_++;
@@ -108,8 +161,8 @@ public:
     /** @brief The first line after those read is empty or contains '#' (or there is none) */
     bool endsCleanly() const
     {
-        const std::span<const std::string> lines = section_.lines();
-        return next_ == lines.size() || lines[next_].empty() || lines[next_].find('#') != std::string::npos;
+        const std::span<const std::string_view> lines = section_.lines();
+        return next_ == lines.size() || lines[next_].empty() || lines[next_].find('#') != std::string_view::npos;
     }
 
     /** @brief " (line N)" for the last line read */
@@ -118,7 +171,7 @@ public:
     /** @brief " (line N)" for the first line after those read */
     std::string whereNext() const { return lineOf(section_, next_); }
 
-    const std::string& following() const { return section_.lines()[next_]; }
+    std::string following() const { return std::string(section_.lines()[next_]); }
 
 private:
     const Mol2Section& section_;
@@ -126,15 +179,29 @@ private:
     std::size_t        current_ = 0;
 };
 
-std::string trimWhitespace(const std::string& s)
+std::string trimWhitespace(std::string_view s)
 {
     constexpr char whitespace[] = " \t\r\n";
     const auto first = s.find_first_not_of(whitespace);
-    if (first == std::string::npos) return "";
+    if (first == std::string_view::npos) return "";
     const auto last = s.find_last_not_of(whitespace);
-    return s.substr(first, last - first + 1);
+    return std::string(s.substr(first, last - first + 1));
 }
 
+}
+
+double mol2Real(std::string_view field)
+{
+    double value;
+    if (plainDecimal(field, value)) return value;
+    return convert(field, [](const char* s) { return std::atof(s); });
+}
+
+int mol2Integer(std::string_view field)
+{
+    int value;
+    if (plainInteger(field, value)) return value;
+    return convert(field, [](const char* s) { return std::atoi(s); });
 }
 
 bool isMol2Marker(std::string_view line)
@@ -156,11 +223,11 @@ std::string_view mol2MarkerTag(std::string_view line)
 void Mol2MoleculeBlock::read(const Mol2Section& section)
 {
     constexpr const char* ORIGIN = "Mol2MoleculeBlock::read";
-    const std::span<const std::string> lines = section.lines();
+    const std::span<const std::string_view> lines = section.lines();
 
     int counts[5] = {100000, 0, 0, 0, 0};
     const int nscan = lines.size() < 2 ? EOF
-                    : std::sscanf(lines[1].c_str(), "%d %d %d %d %d",
+                    : std::sscanf(std::string(lines[1]).c_str(), "%d %d %d %d %d",
                                   &counts[0], &counts[1], &counts[2], &counts[3], &counts[4]);
     if (nscan == EOF || nscan < 2)
         throw Error(2010402, ORIGIN, "Missing second data line" + lineOf(section, 1));
@@ -171,8 +238,8 @@ void Mol2MoleculeBlock::read(const Mol2Section& section)
 
     if (lines.size() < 3)
         throw Error(2010403, ORIGIN, "Unexpected end of @<TRIPOS>MOLECULE block" + lineOf(section, 2));
-    moleculeType = lines[2];
-    chargeType   = lines.size() > 3 ? lines[3] : std::string();
+    moleculeType = std::string(lines[2]);
+    chargeType   = lines.size() > 3 ? std::string(lines[3]) : std::string();
 
     name = trimWhitespace(lines[0]);
     if (name.size() > 200)
@@ -189,13 +256,13 @@ void Mol2AtomBlock::read(const Mol2Section& section, std::size_t count)
     CountedLines lines(section);
     for (std::size_t n = 0; n < count; ++n)
     {
-        const std::string* line = lines.next();
+        const std::string_view* line = lines.next();
         if (line == nullptr)
             throw Error(2020601, ORIGIN, "Unexpected end of atom block. Expecting " + std::to_string(count)
                                               + " atoms. Found " + std::to_string(n) + " atoms" + lines.whereNext());
         const Fields f(*line);
         if (f.size() < 6)
-            throw Error(2020602, ORIGIN, "Not enough descriptors for atom : " + *line + lines.where());
+            throw Error(2020602, ORIGIN, "Not enough descriptors for atom : " + std::string(*line) + lines.where());
 
         Mol2AtomLine& atom = lines_.emplace_back();
         atom.id               = f.integer(0);
@@ -220,7 +287,7 @@ void Mol2BondBlock::read(const Mol2Section& section, std::size_t count, std::siz
     CountedLines lines(section);
     for (std::size_t n = 0; n < count; ++n)
     {
-        const std::string* line = lines.next();
+        const std::string_view* line = lines.next();
         if (line == nullptr) throw Error(2020701, ORIGIN, "Unexpected end of bond block" + lines.whereNext());
 
         const Fields f(*line);
@@ -228,7 +295,7 @@ void Mol2BondBlock::read(const Mol2Section& section, std::size_t count, std::siz
         const std::uint32_t atom1 = f.size() > 1 ? static_cast<std::uint32_t>(f.integer(1)) - 1 : 0u;
         const std::uint32_t atom2 = f.size() > 2 ? static_cast<std::uint32_t>(f.integer(2)) - 1 : 0u;
         if (atom1 >= numAtoms || atom2 >= numAtoms)
-            throw Error(2020703, ORIGIN, "Atom above the atom count on line : " + *line + lines.where());
+            throw Error(2020703, ORIGIN, "Atom above the atom count on line : " + std::string(*line) + lines.where());
         if (atom1 == atom2)
             throw Error(1040601, ORIGIN, "Atoms given for the creation of the Bond are the same" + lines.where());
 
@@ -253,12 +320,12 @@ void Mol2SubstructureBlock::read(const Mol2Section& section, std::size_t count)
     CountedLines lines(section);
     for (std::size_t n = 0; n < count; ++n)
     {
-        const std::string* line = lines.next();
+        const std::string_view* line = lines.next();
         if (line == nullptr)
             throw Error(2020501, ORIGIN, "Unexpected end of substructure block" + lines.whereNext());
         const Fields f(*line);
         if (f.size() < 3)
-            throw Error(2020502, ORIGIN, "Not enough descriptors for substructure : " + *line + lines.where());
+            throw Error(2020502, ORIGIN, "Not enough descriptors for substructure : " + std::string(*line) + lines.where());
 
         Mol2SubstructureLine& substructure = lines_.emplace_back();
         substructure.id       = static_cast<std::uint32_t>(f.integer(0));
@@ -267,7 +334,7 @@ void Mol2SubstructureBlock::read(const Mol2Section& section, std::size_t count)
         substructure.type     = f.text(3);
         substructure.chain    = f.text(5);
         substructure.subType  = f.text(6);
-        substructure.line     = *line;
+        substructure.line     = std::string(*line);
     }
 }
 

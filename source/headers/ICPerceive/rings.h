@@ -35,6 +35,13 @@ public:
     void perceive(const ICCore::Conformation* reference, const ICCore::PerceptionOptions& options,
                   ICCore::AnnotationWriter& out) const override;
 
+    /** @brief The planarity of the rings, with the sp2 / planar aromaticity model */
+    bool readsConformation(const ICCore::PerceptionOptions& options) const override;
+
+    /** @brief Same aromatic rings: each ring's sp2 and planarity decision is the one of `topology` */
+    bool sameResult(const ICCore::Topology& topology, const ICCore::Conformation& conformation,
+                    const ICCore::PerceptionOptions& options) const override;
+
 private:
     ICCore::Diagnostics* diagnostics_;
 };

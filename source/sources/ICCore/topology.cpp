@@ -332,6 +332,15 @@ PerceptionPipeline& PerceptionPipeline::add(std::shared_ptr<const Perceiver> per
     return *this;
 }
 
+bool PerceptionPipeline::validFor(const Topology& topology, const Conformation& conformation,
+                                  const PerceptionOptions& options) const
+{
+    for (const auto& perceiver : perceivers_)
+        if (perceiver->readsConformation(options) && !perceiver->sameResult(topology, conformation, options))
+            return false;
+    return true;
+}
+
 
 
 ////////////////////////////////////////////////////////////////////////////////

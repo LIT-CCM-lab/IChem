@@ -26,6 +26,8 @@
  * Python API. Receptors and ligands are ICCore entities; interactions come
  * from the symmetric detection (ICInteract), seen from the receptor.
  */
+namespace ICPerceive { class ResidueDictionary; }
+
 namespace ICIFP {
 
 inline constexpr std::size_t NO_POSITION = std::numeric_limits<std::size_t>::max();
@@ -82,9 +84,10 @@ public:
     std::unique_ptr<ICCore::RecordSource> ligands(const std::string& path) const;
 
 private:
-    std::unique_ptr<StderrDiagnostics>                diagnostics_;
-    std::shared_ptr<const ICCore::PerceptionPipeline> pipeline_;
-    ICCore::PerceptionOptions                         options_;
+    std::unique_ptr<StderrDiagnostics>                     diagnostics_;
+    std::shared_ptr<const ICPerceive::ResidueDictionary>   dictionary_;
+    std::shared_ptr<const ICCore::PerceptionPipeline>      pipeline_;
+    ICCore::PerceptionOptions                              options_;
 };
 
 /** @brief Receptor files, one structure each, merged by topology into entities */
