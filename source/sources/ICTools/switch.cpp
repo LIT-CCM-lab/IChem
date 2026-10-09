@@ -6,8 +6,6 @@ using namespace ICMole;
 
 
 
-//IChemSwitch::pf1 te=&IChemSwitch::test;
-
 bool IChemSwitch::verbose       =false;
 const std::string IChemSwitch::possInputs    =
         " realign BSAcalc IFP grim ints fgps volsite pdbconv patch utils sims scoring \
@@ -19,56 +17,27 @@ const std::string IChemSwitch::possInputs    =
         -mutant -bornes -c -c1 -c2 -n \
         --wInts --small --binary -metric";
 
-        const vector<std::string> IChemSwitch::possPrgs=IChemSwitch::FetchPossInput();
+const std::array<IChemSwitch::Tool, ICHEM_TOOLS> IChemSwitch::tools = {{
+    {"realign",   &IChemSwitch::realign,       &IChemSwitch::helpRealign},
+    {"BSAcalc",   &IChemSwitch::BSAcalc,       &IChemSwitch::helpBSAcalc},
+    {"IFP",       &IChemSwitch::IFP,           &IChemSwitch::helpIFP},
+    {"ints",      &IChemSwitch::ints,          &IChemSwitch::helpints},
+    {"grim",      &IChemSwitch::grim,          &IChemSwitch::helpgrim},
+    {"volsite",   &IChemSwitch::volsite,       &IChemSwitch::helpVolSite},
+    {"pdbconv",   &IChemSwitch::PDBConversion, &IChemSwitch::helpPDBConvert},
+    {"patch",     &IChemSwitch::patch,         &IChemSwitch::helpPatch},
+    {"utils",     &IChemSwitch::utils,         &IChemSwitch::helpUtils},
+    {"sims",      &IChemSwitch::runFGPS,       &IChemSwitch::helpFGPS},
+    {"scoring",   &IChemSwitch::scoring,       &IChemSwitch::helpScoring},
+    {"AtomProps", &IChemSwitch::AtomProps,     &IChemSwitch::helpAtomProps},
+}};
 
-const vector<string> IChemSwitch::FetchPossInput()
+int IChemSwitch::toolIndex(const std::string& name)
 {
-    vector<string> RX;
-    RX.push_back("realign");
-    RX.push_back("BSAcalc");
-    RX.push_back("IFP");
-    RX.push_back("ints");
-    RX.push_back("grim");
-    RX.push_back("volsite");
-    RX.push_back("pdbconv");
-    RX.push_back("patch");
-    RX.push_back("utils");
-    RX.push_back("sims");
-    RX.push_back("scoring");
-    RX.push_back("AtomProps");
-//    RX.push_back("cavLig");
-    return RX;
+    for (std::size_t t = 0; t < tools.size(); ++t)
+        if (name == tools[t].name) return static_cast<int>(t);
+    return -1;
 }
-
-
-IChemSwitch::pf1 IChemSwitch::listFunc[ICHEM_TOOLS]={&IChemSwitch::realign,
-                                                     &IChemSwitch::BSAcalc,
-                                                     &IChemSwitch::IFP,
-                                                     &IChemSwitch::ints,
-                                                     &IChemSwitch::grim,
-                                                     &IChemSwitch::volsite,
-                                                     &IChemSwitch::PDBConversion,
-                                                     &IChemSwitch::patch,
-                                                     &IChemSwitch::utils,
-                                                     &IChemSwitch::runFGPS,
-                                                     &IChemSwitch::scoring,
-                                                     &IChemSwitch::AtomProps
-                                                };
-//                                                     &IChemSwitch::convertCav};
-IChemSwitch::pf1 IChemSwitch::listHelp[ICHEM_TOOLS]={&IChemSwitch::helpRealign,
-                                                     &IChemSwitch::helpBSAcalc,
-                                                     &IChemSwitch::helpIFP,
-                                                     &IChemSwitch::helpints,
-                                                     &IChemSwitch::helpgrim,
-                                                     &IChemSwitch::helpVolSite,
-                                                     &IChemSwitch::helpPDBConvert,
-                                                     &IChemSwitch::helpPatch,
-                                                     &IChemSwitch::helpUtils,
-                                                     &IChemSwitch::helpFGPS,
-                                                     &IChemSwitch::helpScoring,
-                                                     &IChemSwitch::helpAtomProps
-                                                     };
-//                                                     &IChemSwitch::helpconvertCav};
 
 
 IChemSwitch::IChemSwitch(const int& argc, char *argv[]) 
@@ -125,7 +94,7 @@ IChemSwitch::IChemSwitch(const int& argc, char *argv[])
                 options.clear();
                 while(tmpStr2.substr(0,1) != "-" &&
                       i+2!=argc &&
-                      find(possPrgs.begin(),possPrgs.end(), tmpStr2) == possPrgs.end())
+                      toolIndex(tmpStr2) < 0)
                 {
                     options.push_back(tmpStr2);
                     i++;
@@ -138,11 +107,9 @@ IChemSwitch::IChemSwitch(const int& argc, char *argv[])
         }
         else
         {
-            const vector<string>::const_iterator pos =
-                    find(possPrgs.begin(),possPrgs.end(), tmpStr);
-            if (pos != possPrgs.end())
+            if (toolIndex(tmpStr) >= 0)
             {
-                TaskType = std::distance(possPrgs.begin(),pos);
+                TaskType = toolIndex(tmpStr);
                 opts=false;
             }
             else {
@@ -188,7 +155,7 @@ IChemSwitch::IChemSwitch(const int& argc, char *argv[])
         {help();return;}
     }
     try{
-        (this->*listFunc[TaskType])();
+        (this->*tools[TaskType].run)();
 
     }
     catch (MoleExcept &e){throw;}
@@ -251,7 +218,7 @@ IChemSwitch::IChemSwitch(const int &argc,const std::vector<std::string>& argv)
                 options.clear();
                 while(tmpStr2.substr(0,1) != "-" &&
                       i+1!=argc &&
-                      find(possPrgs.begin(),possPrgs.end(), tmpStr2) == possPrgs.end())
+                      toolIndex(tmpStr2) < 0)
                 {
                     options.push_back(tmpStr2);
                     i++;
@@ -264,11 +231,9 @@ IChemSwitch::IChemSwitch(const int &argc,const std::vector<std::string>& argv)
         }
         else
         {
-            const vector<string>::const_iterator pos =
-                    find(possPrgs.begin(),possPrgs.end(), tmpStr);
-            if (pos != possPrgs.end())
+            if (toolIndex(tmpStr) >= 0)
             {
-                TaskType = std::distance(possPrgs.begin(),pos); 
+                TaskType = toolIndex(tmpStr);
                 opts=false;
             }
             else {
@@ -314,7 +279,7 @@ IChemSwitch::IChemSwitch(const int &argc,const std::vector<std::string>& argv)
         {help();return;}
     }
     try{
-        (this->*listFunc[TaskType])();
+        (this->*tools[TaskType].run)();
 
     }
     catch (MoleExcept &e){throw;}
@@ -334,10 +299,5 @@ void IChemSwitch::help()
          << "  --oldAro   Legacy ring aromaticity perception (ring double/aromatic" << endl
          << "             bond count). Default: all ring atoms sp2 AND ring planar" << endl
          << endl;
-    for (size_t i=0; i< ICHEM_TOOLS;i++)
-    {
-
-        (this->*listHelp[i])();
-
-    }
+    for (const Tool& tool : tools) (this->*tool.help)();
 }

@@ -141,6 +141,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- Command line: the tools are one table (name, function, help) instead of
+  three lists kept in the same order; the front-ends that could not be
+  reached (`pharma`, `convertCav`, `test`) and two empty ICCalcs headers are
+  removed.
 - One static library per module (`ichem_module` in `CMakeLists.txt`, with
   the modules it depends on) instead of one library for all the code; the
   Python module links ICIFP only, each unit test the modules it tests. New

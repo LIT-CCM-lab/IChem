@@ -275,9 +275,6 @@ ichem_module(ICTools
         source/sources/ICTools/patch.cpp
         source/sources/ICTools/sims.cpp
         source/sources/ICTools/scoring.cpp
-        source/sources/ICTools/phacalc.cpp
-        source/sources/ICTools/convert_cav.cpp
-        source/sources/ICTools/test.cpp
         source/sources/ICTools/ints.cpp
     DEPENDS ICCalcs ICCore ICIFP ICMole ICPars
 )
