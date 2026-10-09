@@ -4,6 +4,7 @@
 #include "headers/ICMole/cycle.h"
 #include "headers/ICMole/bond.h"
 #include "headers/ICMole/complex.h"
+#include "headers/ICMole/box.h"
 using namespace std;
 using namespace ICMole;
 
@@ -1929,3 +1930,123 @@ void MoleWriter::putDataInFile()
 {
 
 }
+
+
+/**  \fn void writeBoxesMOL2(const string& f, const BoxList& liste, const bool& wBorder, const bool& onlyUse)
+    (formerly Grid::printInFile)
+    \param f : Name of files
+    \param liste : liste of cube to be outputed
+    \param wBorder : output cube borders
+    \brief Convert grid cubes in MOL2 files
+
+    Group cubes according to their properties (i.e. SIT, OUT, PROT, VID, IN_SIT) and output a MOL2 file for each group.
+
+
+    */
+void ICMole::writeBoxesMOL2(const string& f, const BoxList& liste, const bool& wBorder, const bool& onlyUse)
+{
+    //  Molecule molen7(MoleType::OTHER);
+    Molecule molen (MoleType::OTHER);Residu &R_PROT=molen.addResidu("X",1,"PRO");//Residu &X_PROT=molen7.addResidu("X",1,"PRO");
+    Molecule molen2(MoleType::OTHER);Residu &R_SIT=molen2.addResidu("X",1,"SIT");//Residu &X_SIT=molen7.addResidu("X",1,"SIT");
+    Molecule molen3(MoleType::OTHER);Residu &R_OUT=molen3.addResidu("X",1,"OUT");//Residu &X_OUT=molen7.addResidu("X",1,"OUT");
+    Molecule molen4(MoleType::OTHER);Residu &R_VID=molen4.addResidu("X",1,"VID");//Residu &X_VID=molen7.addResidu("X",1,"VID");
+    Molecule molen5(MoleType::OTHER);Residu &R_ISIT=molen5.addResidu("X",1,"INS");//Residu &X_ISIT=molen7.addResidu("X",1,"INS");
+    Molecule molen6(MoleType::OTHER);Residu &R_DUM=molen6.addResidu("X",1,"DUM"); //Residu &X_DUM=molen7.addResidu("X",1,"DUM");
+    Molecule molen8(MoleType::OTHER);Residu &R_IN=molen8.addResidu("X",1,"ISI");  //Residu &X_IN=molen7.addResidu("X",1,"ISI");
+
+    int cube_pos;
+
+
+
+    string s;
+
+    for (ItCBox it=liste.begin(); it != liste.end(); it++)
+    {
+        Box *bx = *it;
+        if (onlyUse && !bx->getUse()) continue;
+        //if (cube_pos >= Max_Cube_Num)continue;
+        cube_pos = bx->getId();
+
+        if (bx->isMargin())               {   molen6.addAtom("H",bx->fixpos,"H","Du", &R_DUM); } //molen7.addAtom("H",bx->fixpos,"H","Du" ,&X_DUM);}
+        if (bx->Props.isInProtein())      {    molen.addAtom("O",bx->fixpos,"O","O.2",&R_PROT);}// molen7.addAtom("O",bx->fixpos,"O","O.2",&X_PROT);}
+        if (bx->Props.isCloseProtein())   {   molen3.addAtom("C",bx->fixpos,"C","C.3",&R_OUT); } //molen7.addAtom("C",bx->fixpos,"C","C.3",&X_OUT);}
+        if (bx->Props.isOutCavity())      {   molen2.addAtom("N",bx->fixpos,"N","N.3",&R_SIT); } //molen7.addAtom("N",bx->fixpos,"N","N.3",&X_SIT);}
+        if (bx->Props.isInCavity())       {   molen8.addAtom("S",bx->fixpos,"S","S.2",&R_IN);  } //molen7.addAtom("S",bx->fixpos,"S","S.2",&X_IN);}
+        if (bx->Props.isNoInfo())         {   molen4.addAtom("P",bx->fixpos,"P","P.2",&R_VID); } //molen7.addAtom("P",bx->fixpos,"P","P.2",&X_VID);}
+        if (bx->Props.isInLigand())       {   molen5.addAtom("I",bx->fixpos,"I","I", &R_ISIT); } //molen7.addAtom("I",bx->fixpos,"I","I",&X_ISIT);}
+        if (wBorder)
+        {
+            /*   Atom *atmX[8];unsigned int iix=0;
+        for (double x=-boxStep/2; x<=boxStep/2;x+=boxStep)
+        for (double y=-boxStep/2; y<=boxStep/2;y+=boxStep)
+        for (double z=-boxStep/2; z<=boxStep/2;z+=boxStep)
+        {
+        Coords tmp=bx->fixpos+vect_i*x+vect_j*y+vect_k*z;
+        atmX[iix]=&molen7.addAtom("Cl",tmp,"Cl","Cl" ,&X_DUM);
+        iix++;
+        }
+        molen7.addBond(atmX[0],atmX[1],BondType::SINGLE);
+        molen7.addBond(atmX[0],atmX[2],BondType::SINGLE);
+        molen7.addBond(atmX[0],atmX[4],BondType::SINGLE);
+        molen7.addBond(atmX[1],atmX[3],BondType::SINGLE);
+        molen7.addBond(atmX[1],atmX[5],BondType::SINGLE);
+
+        molen7.addBond(atmX[2],atmX[3],BondType::SINGLE);
+        molen7.addBond(atmX[2],atmX[6],BondType::SINGLE);
+        molen7.addBond(atmX[3],atmX[7],BondType::SINGLE);
+        molen7.addBond(atmX[4],atmX[5],BondType::SINGLE);
+        molen7.addBond(atmX[4],atmX[6],BondType::SINGLE);
+        molen7.addBond(atmX[5],atmX[7],BondType::SINGLE);
+        molen7.addBond(atmX[6],atmX[7],BondType::SINGLE);*/
+        }
+    }
+    /*
+    for (ItCBox it=AllBoxes.begin(); it != AllBoxes.end(); it++)
+        {
+            Box *bx = *it;
+            //if (cube_pos >= Max_Cube_Num)continue;
+            cube_pos = bx->getId();
+
+            if (bx->isMargin())               {   molen6.addAtom("H",bx->rotpos,"H","Du", &R_DUM);  molen7.addAtom("H",bx->rotpos,"H","Du" ,&X_DUM);}
+            if (bx->Props.isInProtein())      {    molen.addAtom("O",bx->rotpos,"O","O.2",&R_PROT); molen7.addAtom("O",bx->rotpos,"O","O.2",&X_PROT);}
+            if (bx->Props.isCloseProtein())   {   molen3.addAtom("C",bx->rotpos,"C","C.3",&R_OUT);  molen7.addAtom("C",bx->rotpos,"C","C.3",&X_OUT);}
+            if (bx->Props.isOutCavity())      {   molen2.addAtom("N",bx->rotpos,"N","N.3",&R_SIT);  molen7.addAtom("N",bx->rotpos,"N","N.3",&X_SIT);}
+            if (bx->Props.isInCavity())       {   molen8.addAtom("F",bx->rotpos,"F","F",  &R_IN);   molen7.addAtom("F",bx->rotpos,"F","F"  ,&X_IN);}
+            if (bx->Props.isNoInfo())         {   molen4.addAtom("P",bx->rotpos,"P","P.2",&R_VID);  molen7.addAtom("P",bx->rotpos,"P","P.2",&X_VID);}
+
+            Atom *atmX[8];unsigned int iix=0;
+            for (double x=-0.5; x<=0.5;x+=1)
+            for (double y=-0.5; y<=0.5;y+=1)
+            for (double z=-0.5; z<=0.5;z+=1)
+            {
+            Coords tmp=bx->rotpos+Coords(x,y,z);
+            atmX[iix]=&molen7.addAtom("Cl",tmp,"Cl","Cl" ,&X_DUM);
+            iix++;
+            }
+            molen7.addBond(atmX[0],atmX[1],BondType::SINGLE);
+            molen7.addBond(atmX[0],atmX[2],BondType::SINGLE);
+            molen7.addBond(atmX[0],atmX[4],BondType::SINGLE);
+            molen7.addBond(atmX[1],atmX[3],BondType::SINGLE);
+            molen7.addBond(atmX[1],atmX[5],BondType::SINGLE);
+
+            molen7.addBond(atmX[2],atmX[3],BondType::SINGLE);
+            molen7.addBond(atmX[2],atmX[6],BondType::SINGLE);
+            molen7.addBond(atmX[3],atmX[7],BondType::SINGLE);
+            molen7.addBond(atmX[4],atmX[5],BondType::SINGLE);
+            molen7.addBond(atmX[4],atmX[6],BondType::SINGLE);
+            molen7.addBond(atmX[5],atmX[7],BondType::SINGLE);
+            molen7.addBond(atmX[6],atmX[7],BondType::SINGLE);
+        }
+*/
+    // s = f+"_FULL.mol2";     MoleWriter writer(s,FileFormat::MOL2); writer.writeMOL2(&molen7);
+    if (molen.numAtom()) {  s = f+"_PROTEIN.mol2"; MoleWriter writer(s,FileFormat::MOL2); writer.writeMOL2(&molen); }
+    if (molen2.numAtom()){  s = f+"_OUTCAV.mol2";     MoleWriter writer2(s,FileFormat::MOL2); writer2.writeMOL2(&molen2); }
+    if (molen3.numAtom()){  s = f+"_CLOSEPROTEIN.mol2";     MoleWriter writer3(s,FileFormat::MOL2); writer3.writeMOL2(&molen3); }
+    if (molen4.numAtom()){  s = f+"_NOINFO.mol2";     MoleWriter writer4(s,FileFormat::MOL2); writer4.writeMOL2(&molen4); }
+    if (molen5.numAtom()){  s = f+"_LIGAND.mol2";  MoleWriter writer5(s,FileFormat::MOL2); writer5.writeMOL2(&molen5); }
+    if (molen6.numAtom()){  s = f+"_MARGIN.mol2";  MoleWriter writer6(s,FileFormat::MOL2); writer6.writeMOL2(&molen6); }
+    if (molen8.numAtom()){  s = f+"_INCAVITY.mol2";  MoleWriter writer7(s,FileFormat::MOL2); writer7.writeMOL2(&molen8); }
+
+
+}
+

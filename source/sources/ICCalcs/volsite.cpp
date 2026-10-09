@@ -10,7 +10,6 @@
 #include "headers/ICMole/molecule.h"
 #include "headers/ICMole/pharmprop.h"
 #include "headers/ICMole/cycle.h"
-#include "headers/ICTools/switch.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -652,7 +651,7 @@ break;
 
 #ifdef ICHEM_DEBUG
     printProj("proj");
-    grid.printInFile("proj_C",AllBoxes);
+    writeBoxesMOL2("proj_C",AllBoxes);
 #endif
 }
 
@@ -785,7 +784,7 @@ void VolSite::treatments(unsigned int minNeighbors, const double dist_prot, bool
     }
 #ifdef ICHEM_DEBUG
     cout <<"## Cube Removed (not enough neighbors) : "<<count<<endl;
-    grid.printInFile("TREAT_1",AllBoxes);
+    writeBoxesMOL2("TREAT_1",AllBoxes);
 #endif
 
     // And recovering thoses with enough neighbors but not enough burying
@@ -813,7 +812,7 @@ void VolSite::treatments(unsigned int minNeighbors, const double dist_prot, bool
 
 #ifdef ICHEM_DEBUG
     cout <<"## Cube recovered by their neighbors : "<<count<<endl;
-    grid.printInFile("TREAT_2",AllBoxes);
+    writeBoxesMOL2("TREAT_2",AllBoxes);
 #endif
 
     double  bestdist=0;
@@ -871,7 +870,7 @@ void VolSite::treatments(unsigned int minNeighbors, const double dist_prot, bool
         else if (bestdist >=thres_dProt) {cubes_cavite.push_back(&bx);}
     }
 #ifdef ICHEM_DEBUG
-    grid.printInFile("TREAT_3",AllBoxes);
+    writeBoxesMOL2("TREAT_3",AllBoxes);
 #endif
 
     // Deleting some small cavities that might be existing around the main cavity.
@@ -898,7 +897,7 @@ void VolSite::treatments(unsigned int minNeighbors, const double dist_prot, bool
 
 #ifdef ICHEM_DEBUG
 
-    grid.printInFile("fcav_prop",AllBoxes);
+    writeBoxesMOL2("fcav_prop",AllBoxes);
 #endif
 
 }
@@ -4455,7 +4454,8 @@ void  VolSite::output_cavs_lig(const Molecule &ligand, const string& name,const 
     ofs.close();
     drug = drugg;
 }
-void VolSite::output_cavs_all(const std::string& name, const bool& svm, bool Pharma, int PHA_mod, vector<string> Input)
+void VolSite::output_cavs_all(const std::string& name, const bool& svm, bool Pharma, int PHA_mod, vector<string> Input,
+                              const std::function<void(const std::vector<std::string>&)>& runIChem)
 {
 
 #ifdef ICHEM_DEBUG
@@ -4549,7 +4549,7 @@ void VolSite::output_cavs_all(const std::string& name, const bool& svm, bool Pha
 //                cout << input[ii] << endl;
 //            }
 //            cout << Input. << endl;
-            IChemSwitch(input.size(),input);
+            runIChem(input);
         }
 
         CA=0,CZ=0,O=0,OD1=0,N=0,NZ=0,OG=0,DU=0;

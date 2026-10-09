@@ -4,7 +4,8 @@
 - modules.svg: module dependency graph, from the #include lines of the source
   tree. An edge A -> B means that files of A include headers of B; its label
   is the number of such includes (umbrella headers outside modules, such as
-  ichemo.h, are followed). Modules are ordered in layers, users first, with
+  ichemo.h, are followed; includes in "#ifdef ICHEM_DEBUG" blocks are not
+  counted). Modules are ordered in layers, users first, with
   the fewest includes pointing backwards; those backward edges, which make
   the dependency cycles, are red.
 - classes_<Module>.svg: classes and structs of a module, from the doxygen XML
@@ -69,6 +70,23 @@ def resolve(include, including, source):
     return None
 
 
+def included(lines):
+    """Files included by these lines, except in "#ifdef ICHEM_DEBUG" blocks (debug builds only)"""
+    debug = []  # one entry per open conditional: whether the current branch is a debug one
+    for line in lines:
+        directive = line.strip()
+        if directive.startswith("#if"):
+            debug.append(directive.split()[:2] == ["#ifdef", "ICHEM_DEBUG"])
+        elif directive.startswith("#else") and debug:
+            debug[-1] = False
+        elif directive.startswith("#endif") and debug:
+            debug.pop()
+        elif not any(debug):
+            m = INCLUDE.match(line)
+            if m:
+                yield m.group(1)
+
+
 def module_graph(source):
     """Files and lines per module, and include counts between modules"""
     includes = {}
@@ -76,7 +94,7 @@ def module_graph(source):
     for path in source_files(source):
         with open(path, errors="replace") as f:
             lines = f.readlines()
-        targets = [resolve(m.group(1), path, source) for m in map(INCLUDE.match, lines) if m]
+        targets = [resolve(i, path, source) for i in included(lines)]
         includes[path] = [t for t in targets if t is not None]
         module = module_of(path, source)
         if module is not None:

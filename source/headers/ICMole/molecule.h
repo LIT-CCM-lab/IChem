@@ -2,6 +2,7 @@
 #define MOLECULE_H
 
 
+#include <functional>
 #include "residu.h"
 #include "chain.h"
 #include "coords.h"
@@ -335,7 +336,12 @@ public:
                    const bool &delete_all,
                    const std::string &verbose="") ;
 
-    void matchTemplate(ResiduList &failedRes, AtomList &failedAtom, const std::string& verbose="",const bool& applyMOL2type=true) ;
+    /**
+     * @param readTemplate Reads the first molecule of a MOL2 file (the
+     * template of a residue, "$ICHEM_LIB/datas/templates/<name>.mol2")
+     */
+    void matchTemplate(const std::function<void(const std::string& path, Molecule& molecule)>& readTemplate,
+                       ResiduList &failedRes, AtomList &failedAtom, const std::string& verbose="",const bool& applyMOL2type=true) ;
 
 
     void cleanUnwanted(const std::string &verbose="");

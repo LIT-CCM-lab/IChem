@@ -1,5 +1,6 @@
     #include "headers/ICTools/switch.h"
     #include "headers/ICCalcs/pdbconvert.h"
+    #include "headers/ICCalcs/ligand_selection.h"
     using namespace std;
     using namespace ICMole;
 
@@ -180,7 +181,13 @@ void IChemSwitch::helpPDBConvert() const {
             if (full || clnunw)protein.cleanUnwanted(PDB_ID+"|DELUNW|");
 
 
-            if (full || mol2ty)protein.matchTemplate(failedResidu, failedAtom,PDB_ID+"|MATCHT|",true);
+            // One reader for every template, as Molecule::matchTemplate used to do
+            MoleReader templateReader;
+            const auto readTemplate = [&templateReader](const string& path, Molecule& molecule) {
+                templateReader.loadNewFile(path);
+                templateReader.loadNextMolecule(molecule, MoleType::LIGAND);
+            };
+            if (full || mol2ty)protein.matchTemplate(readTemplate, failedResidu, failedAtom,PDB_ID+"|MATCHT|",true);
 
 
             if (addH) protein.addHydrogen(PDB_ID+"|ADDHYD|");
@@ -210,7 +217,7 @@ void IChemSwitch::helpPDBConvert() const {
             Residu::loadRules(true);
     for (ItCMole it = complex.firstMole(); it != complex.lastMole(); ++it)
         (*it)->setUse(true);
-            if (full || sellig)complex.selectLigand(Dir,failedResidu,failedAtom,PDB_ID+"|SELLIG|",keepundrug);
+            if (full || sellig)selectLigand(complex,Dir,failedResidu,failedAtom,PDB_ID+"|SELLIG|",keepundrug);
 
             if (process){
             ofstream ofs;

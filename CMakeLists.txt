@@ -105,6 +105,7 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCalcs/interaction.cpp
     source/sources/ICCalcs/grim.cpp
     source/sources/ICCalcs/fragments.cpp
+    source/sources/ICCalcs/ligand_selection.cpp
 
     source/sources/ICTools/switch.cpp
     source/sources/ICTools/atom_properties.cpp

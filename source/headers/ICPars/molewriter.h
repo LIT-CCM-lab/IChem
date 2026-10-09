@@ -76,5 +76,12 @@ public:
 
 };
 
+/**
+ * @brief Grid boxes as MOL2 files, one per box property (f + "_PROTEIN.mol2",
+ * "_OUTCAV", "_CLOSEPROTEIN", "_NOINFO", "_LIGAND", "_MARGIN", "_INCAVITY")
+ * @param onlyUse Only the boxes in use
+ */
+void writeBoxesMOL2(const std::string& f, const BoxList& liste, const bool& wBorder=false, const bool& onlyUse=false);
+
 }
 #endif // MOLEWRITER_H

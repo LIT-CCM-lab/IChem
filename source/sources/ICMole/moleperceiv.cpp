@@ -10,7 +10,6 @@
 #ifdef ICHEM_DEBUG
 #include "headers/ICPars/molewriter.h"
 #endif
-#include "headers/ICPars/molewriter.h"
 using namespace std;
 using namespace ICMole;
 

@@ -154,12 +154,6 @@ public :
                     const bool& find_box=true, const bool &withResSelRules=true)const;
     void rotateAtoms(AtomList &atomlist,const bool& find_box=true)const;
     ///////////////////////
-    /////// EXPORTS ///////
-    ///////////////////////
-    void printInFile(const std::string& f,
-                     const BoxList& liste,
-                     const bool& wBorder=false, const bool& onlyUse=false) const;
-    ///////////////////////
     /////// BOX PROCESS ///
     ///////////////////////
 

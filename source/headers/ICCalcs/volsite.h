@@ -1,5 +1,6 @@
 #ifndef VOLSITE_H
 #define VOLSITE_H
+#include <functional>
 #include <iostream>
 //#define ICHEM_DEBUG
 #include <math.h>
@@ -113,7 +114,12 @@ public:
     void cubeToPHA(Molecule& mollen, PharmList &MonPharma,Molecule& ligand, const std::string &molename, const std::string &size, const int mod, const bool check=false, const bool exclu=false) const;
     void defProps(Molecule& protein, bool pharma = false);
     void output_cavs_lig(const Molecule &ligand, const std::string& name, const bool &svm, double &dist, bool Pharma, int PHA_mod);
-    void output_cavs_all(const std::string& name, const bool &svm,bool Pharma, int PHA_mod, std::vector<std::string> Input);
+    /**
+     * @param runIChem With Pharma, runs the IChem command line given as
+     * arguments ("--pharm volsite <protein> <cavity file>") for each cavity
+     */
+    void output_cavs_all(const std::string& name, const bool &svm,bool Pharma, int PHA_mod, std::vector<std::string> Input,
+                         const std::function<void(const std::vector<std::string>&)>& runIChem);
     void output_cavs_ppi(const std::string& name, const bool &svm);
     void getDruggability(double &dist, Molecule const & mole, const bool &svm=false, int combo=0, int numcav=0);
     void read_VolSitemodel(MODEL &modelin, const std::string msvm);

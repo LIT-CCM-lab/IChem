@@ -9,7 +9,6 @@
 #include "headers/ICMole/cycle.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/box.h"
-#include "headers/ICPars/molereader.h"
 //#define ICHEM_DEBUG 1
 #ifdef ICHEM_DEBUG
 #include "headers/ICPars/molewriter.h"
@@ -1017,7 +1016,8 @@ void Molecule::setResiduTypes(const string &verbose)
 
 
 
-void Molecule::matchTemplate(ResiduList& failedRes, AtomList& failedAtom, const string& verbose,const bool& applyMOL2type) 
+void Molecule::matchTemplate(const std::function<void(const std::string& path, Molecule& molecule)>& readTemplate,
+                             ResiduList& failedRes, AtomList& failedAtom, const string& verbose,const bool& applyMOL2type) 
 {
 
     const bool wVerbose= !verbose.empty();
@@ -1034,7 +1034,6 @@ void Molecule::matchTemplate(ResiduList& failedRes, AtomList& failedAtom, const 
 
 // DATA RELATED TO MANAGEMENT OF 1 TEMPLATE:
 
-    MoleReader              mread;
     struct templateData
     {
      Molecule mole;
@@ -1099,9 +1098,8 @@ try{
                              "ERROR\tCannot find template for HET "+residuName);
           }
         // Loading the template:
-        mread.loadNewFile(ICPath+"/datas/templates/"+residuName+".mol2");
         Molecule &tplmole=templatedata.mole;
-        mread.loadNextMolecule(tplmole,MoleType::LIGAND);
+        readTemplate(ICPath+"/datas/templates/"+residuName+".mol2", tplmole);
         // Creating the molecular distance matrix and order:
         tplmole.checkMOL2();
         tplmole.renumAtom();

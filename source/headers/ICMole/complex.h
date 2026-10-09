@@ -96,9 +96,6 @@ public:
     void splitMoleculeInToComplex(Molecule &molecule,const std::string &verbose="") ;
     std::string toString() const;
     void selectWater(const std::string &verbose="")  ;
-    void selectLigand(const std::string& PDB_DIR, const ResiduList& failedRes,const AtomList& failedAtm, const std::string &verbose="", const bool &wUnDrugg=false);
-    template <class IT,class BA> double calcMoleSmallDist(const IT& ref, const BA& comp, const double& best_dist, const bool& wHydrogen=false) const;
-template<class BA> bool calcSmallDist(const Molecule& ref, const BA& comp, const double& best_dist, const bool& wHydrogen=false) ;
     void moveMoleToComplex(Molecule * const molecule, Complex &complex);
 };
 }

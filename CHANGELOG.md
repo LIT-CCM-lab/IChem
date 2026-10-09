@@ -141,6 +141,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- No dependency cycle between modules any more (module graph of
+  `devdocs/uml.py`): VolSite receives the command line it runs for cavity
+  pharmacophores as a function (it called `IChemSwitch` itself);
+  `Complex::selectLigand` (pdbconv) moved out of the molecular model into
+  ICCalcs (`ligand_selection`); `Grid::printInFile` is now
+  `writeBoxesMOL2` in ICPars; `Molecule::matchTemplate` reads the residue
+  templates through a function given by pdbconv. ICMole includes the MOL2
+  writer only for its debug dumps (`ICHEM_DEBUG`), which `uml.py` does not
+  count.
 - Developer documentation (`devdocs/`, optional target `cmake --build build
   --target devdocs`, needs doxygen, Graphviz and Python 3): doxygen pages with
   UML class graphs, and `devdocs/uml.py` diagrams: the module dependency graph

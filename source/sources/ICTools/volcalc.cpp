@@ -412,7 +412,8 @@ void IChemSwitch::volsite() const
     else
     {
         if (pharma_end == false ){
-            volsite.output_cavs_all(name,svm,pharmacophore,PHA_mod,Input_Values);
+            volsite.output_cavs_all(name,svm,pharmacophore,PHA_mod,Input_Values,
+                                    [](const vector<string>& input) { IChemSwitch(input.size(), input); });
             cout << "End" << endl;
         }
     }
