@@ -48,10 +48,10 @@ IChem 6 modules replace them step by step, starting with the IFP.
 | ICCalcs | legacy | Algorithms: interactions (IFP, ints, grim), VolSite cavities and druggability, fragments, PDB to MOL2 conversion, pdbconv ligand selection |
 | ICSVM | legacy | SVM (SVMlight) of the VolSite druggability model |
 | ICTools | legacy | Command line: tool dispatch (`IChemSwitch`) and one front-end per tool |
-| ICCore | IChem 6 | Foundation and molecular model: error type, diagnostics, chemistry tables, KD-tree search; topology (atoms, bonds, residues, annotations) shared by conformations (coordinates), entities, record sources, perception pipeline, interaction sites |
+| ICCore | IChem 6 | Foundation and molecular model: error type, diagnostics (and `WarningList` to replay them in order), chemistry tables, KD-tree and cell grid searches (`PointGrid`, SSE2 / AVX2 distance kernel), `parallelFor`; topology (atoms, bonds, residues, annotations) shared by conformations (coordinates), entities, record sources, perception pipeline, interaction sites |
 | ICIO | IChem 6 | Native readers: MOL2, block by block |
 | ICPerceive | IChem 6 | Perceivers: MOL2 atom typing, rings and aromaticity, residue classes, formal charges |
-| ICPharm | IChem 6 | Pharmacophores (points, members, directions) perceived per conformation by rules |
+| ICPharm | IChem 6 | Pharmacophores: defined by rules from the topology (`PharmacophoreModel`: types, members, direction atoms), located in each conformation (points, directions) for the types asked for |
 | ICInteract | IChem 6 | Symmetric interaction detection between two partners: one rule per interaction family, interaction table, filters |
 | ICIFP | IChem 6 | IFP application, used by the command line and the Python module: options, input reading, IFP layout, calculator, ensemble mode, Tanimoto, API |
 | ICLegacyBridge | IChem 6 | Conversion of ICMole molecules to ICCore records, for the formats without native reader (PDB); the only module that sees both generations |

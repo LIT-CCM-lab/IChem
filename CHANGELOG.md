@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- IFP ensemble mode about 3 times faster with the same outputs (2 receptor
+  structures x 1500 docked poses: 0.66 s -> 0.22 s on one thread, 0.18 s ->
+  0.07 s on 16; 30000 pairs: 6.75 s -> 2.11 s, 1.50 s -> 0.56 s), and
+  `-threads` also reads the ligand records and the receptor files.
 - `IChem IFP protein ligand` now runs the ensemble mode (as `-r protein -l
   ligand`): nothing is printed, the two files above are written in the current
   directory. The `protein ligand ligand_ref` and 4-file Tanimoto forms are
@@ -201,6 +205,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on the same files (11.4 million atoms, 149232 rings, 733716 residues, both
   aromaticity models). ICCore topologies keep the records they were read from
   and mark the placeholder residue of atoms without residue.
+- Performance of the IFP path (outputs byte-identical at every step):
+  - pharmacophores: a topology part (`ICPharm::PharmacophoreModel`) built
+    once per molecule (per conformation only for `--newH`), the coordinates
+    of a conformation computed only for the pharmacophore types the
+    interaction rules and filters read (`DetectionPipeline::needs`): ligand
+    poses are no longer re-perceived for each receptor conformation;
+  - contact search on cell grids (`ICCore::PointGrid`) instead of KD-trees,
+    with the same distances (d² summed as nanoflann does, no fused
+    multiply-add); the distance kernel has an AVX2 version chosen at run time
+    (`ICHEM_SIMD=scalar` forces the portable one; both give the same bits);
+  - legacy hydrophobic selection from the contacts (ring pairs no longer
+    enumerated), hydrophobic merging over the contacts not merged yet;
+  - output lines without streams (`std::to_chars`, same characters as
+    `std::fixed` / `setprecision`), one buffer per output section;
+  - MOL2: plain decimals converted directly (same values as `atof`), records
+    read by 64 KB blocks, carriage returns removed in one pass; docked poses
+    of one molecule share its topology when their perception would give the
+    same annotations (`Perceiver::sameResult`: the ring planarity of the sp2
+    model), warnings given again for each pose;
+  - ligand records (by chunks) and receptor files read by the `-threads`
+    threads, given in order with their warnings and errors
+    (`ICCore::parallelFor`, `ICCore::WarningList`); HETLIST read once per
+    process.
 
 ## [IChem_5.3.14] - 2026-09-30
 
