@@ -1,4 +1,4 @@
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 
 #include <unordered_map>
 #include <vector>
@@ -15,8 +15,10 @@
 
 using ICMole::MoleExcept;
 
-namespace ICCore
+namespace ICLegacyBridge
 {
+
+using namespace ICCore;
 
 namespace
 {

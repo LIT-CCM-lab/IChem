@@ -35,7 +35,7 @@
 #include <vector>
 
 #include "headers/ICCalcs/interaction.h"
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICCore/site_geometry.h"
 #include "headers/ICInteract/geometry.h"
 #include "headers/ICInteract/pipeline.h"
@@ -440,7 +440,7 @@ void compare(const std::string& receptorFile, const std::string& ligandFile, con
     legacy.setCanonicalOrder(true);
 
     // Native receptor
-    const ICCore::Record recRecord = ICCore::recordFromLegacy(recConst, {receptorFile, 0, ""});
+    const ICCore::Record recRecord = ICLegacyBridge::recordFromLegacy(recConst, {receptorFile, 0, ""});
     const ICCore::SiteIndex recSites(*recRecord.topology);
 
     ICInteract::DetectionSettings settings;
@@ -482,7 +482,7 @@ void compare(const std::string& receptorFile, const std::string& ligandFile, con
     }
     const double legacyMinArom = ICInteract::DetectionParameters{}.stacking.distance.min;
 
-    ICCore::LegacyFileSource ligands(ligandFile, MoleType::LIGAND);
+    ICLegacyBridge::LegacyFileSource ligands(ligandFile, MoleType::LIGAND);
     ICCore::Record ligRecord;
     std::size_t record = 0;
     while (ligands.next(ligRecord))

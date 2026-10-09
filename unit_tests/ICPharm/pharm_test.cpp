@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICCore/site_geometry.h"
 #include "headers/ICCore/sites.h"
 #include "headers/ICMole/complex.h"
@@ -52,12 +52,12 @@ ICCore::Record readReceptor(const std::string& path)
     reader.loadNewFile(path);
     reader.loadInComplex(complex, MoleType::PROTEIN);
     const std::vector<const ICMole::Molecule*> molecules(complex.firstMole(), complex.lastMole());
-    return ICCore::recordFromLegacy(molecules, {path, 0, ""});
+    return ICLegacyBridge::recordFromLegacy(molecules, {path, 0, ""});
 }
 
 ICCore::Record readFirstLigand(const std::string& path)
 {
-    ICCore::LegacyFileSource source(path, MoleType::LIGAND);
+    ICLegacyBridge::LegacyFileSource source(path, MoleType::LIGAND);
     ICCore::Record record;
     source.next(record);
     return record;

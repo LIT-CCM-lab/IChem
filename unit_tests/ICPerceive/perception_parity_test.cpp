@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICIO/mol2_source.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/molecule.h"
@@ -107,7 +107,7 @@ void compareLigandRecords(const std::string& path, const std::shared_ptr<const I
     std::vector<ICCore::Record> legacy, native;
     try
     {
-        ICCore::LegacyFileSource source(path, MoleType::LIGAND);
+        ICLegacyBridge::LegacyFileSource source(path, MoleType::LIGAND);
         ICCore::Record record;
         while (source.next(record)) { legacy.push_back(std::move(record)); record = ICCore::Record{}; }
     }
@@ -138,7 +138,7 @@ void compareReceptor(const std::string& path, const std::shared_ptr<const ICCore
         reader.loadNewFile(path);
         reader.loadInComplex(complex, MoleType::PROTEIN);
         const std::vector<const ICMole::Molecule*> molecules(complex.firstMole(), complex.lastMole());
-        legacy = ICCore::recordFromLegacy(molecules, {path, 0, molecules.empty() ? "" : molecules.front()->getName()});
+        legacy = ICLegacyBridge::recordFromLegacy(molecules, {path, 0, molecules.empty() ? "" : molecules.front()->getName()});
     }
     catch (...) { return; }
 

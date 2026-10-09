@@ -1,5 +1,5 @@
-#ifndef ICCORE_LEGACY_BRIDGE_H
-#define ICCORE_LEGACY_BRIDGE_H
+#ifndef ICLEGACYBRIDGE_LEGACY_BRIDGE_H
+#define ICLEGACYBRIDGE_LEGACY_BRIDGE_H
 
 #include <memory>
 #include <span>
@@ -15,10 +15,12 @@ class MoleReader;
 
 /**
  * @file legacy_bridge.h
- * @brief Conversion from the legacy ICMole model, used while the tools are
- * migrated: files are still read and perceived by ICMole, then converted.
+ * @brief Conversion from the legacy ICMole model to ICCore records, used
+ * while the tools are migrated: formats without a native reader (PDB) are
+ * read and perceived by ICMole, then converted. The only module that sees
+ * both the legacy model and the IChem 6 one.
  */
-namespace ICCore
+namespace ICLegacyBridge
 {
 
 /** @brief ICMole perception steps a legacy molecule went through */
@@ -37,36 +39,36 @@ struct LegacyPreparation
  * ones are meaningful and is recorded in the perception log. Atoms without a
  * residue in the file (ICMole "UNK" placeholder) get a residue of their own.
  */
-Record recordFromLegacy(const ICMole::Molecule& molecule,
-                        ConformationInfo info,
-                        const LegacyPreparation& prepared = {});
+ICCore::Record recordFromLegacy(const ICMole::Molecule& molecule,
+                                ICCore::ConformationInfo info,
+                                const LegacyPreparation& prepared = {});
 
 /**
  * @brief Convert several legacy molecules into one record (e.g. every record
  * of a receptor file, loaded together by MoleReader::loadInComplex): atoms,
  * residues, chains, bonds and rings are concatenated in molecule order.
  */
-Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
-                        ConformationInfo info,
-                        const LegacyPreparation& prepared = {});
+ICCore::Record recordFromLegacy(std::span<const ICMole::Molecule* const> molecules,
+                                ICCore::ConformationInfo info,
+                                const LegacyPreparation& prepared = {});
 
 /**
  * @brief Move the atoms of legacy molecules to a conformation of their record
  * (same molecules, in the same order as for recordFromLegacy)
  * @throw MoleExcept 5040301 when the atom counts differ
  */
-void applyConformation(const Conformation& conformation,
+void applyConformation(const ICCore::Conformation& conformation,
                        std::span<ICMole::Molecule* const> molecules);
 
 /** @brief Entity role of a legacy MoleType */
-EntityRole roleFromMoleType(unsigned int moleType);
+ICCore::EntityRole roleFromMoleType(unsigned int moleType);
 
 /**
  * @brief Records of a MOL2 or PDB file, read and perceived by ICMole exactly
  * like MoleReader::loadInComplex does: MOL2 records get MOL2 type checking and
  * ring perception, PDB files are read as they are (no perception).
  */
-class LegacyFileSource final : public RecordSource
+class LegacyFileSource final : public ICCore::RecordSource
 {
 public:
     /**
@@ -76,7 +78,7 @@ public:
     LegacyFileSource(const std::string& path, unsigned int moleType);
     ~LegacyFileSource() override;
 
-    bool next(Record& record) override;
+    bool next(ICCore::Record& record) override;
 
     /**
      * @brief Legacy molecule of the record returned by the last next() call,
@@ -94,4 +96,4 @@ private:
 
 }
 
-#endif // ICCORE_LEGACY_BRIDGE_H
+#endif // ICLEGACYBRIDGE_LEGACY_BRIDGE_H

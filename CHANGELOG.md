@@ -141,6 +141,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- New module `ICLegacyBridge` (namespace `ICLegacyBridge`): the conversion
+  of ICMole molecules to ICCore records (`recordFromLegacy`,
+  `LegacyFileSource`), moved out of ICCore, which no longer depends on the
+  legacy model.
 - No dependency cycle between modules any more (module graph of
   `devdocs/uml.py`): VolSite receives the command line it runs for cavity
   pharmacophores as a function (it called `IChemSwitch` itself);

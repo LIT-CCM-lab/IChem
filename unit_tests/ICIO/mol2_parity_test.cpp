@@ -21,7 +21,7 @@
 #include <unistd.h>
 
 #include "headers/ICCore/chem_tables.h"
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICIO/mol2_source.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/moledata.h"
@@ -123,7 +123,7 @@ Outcome readLegacy(const std::string& path)
 {
     Outcome out;
     out.error = errorCode([&] {
-        ICCore::LegacyFileSource source(path, MoleType::LIGAND);
+        ICLegacyBridge::LegacyFileSource source(path, MoleType::LIGAND);
         ICCore::Record record;
         while (source.next(record)) { out.records.push_back(std::move(record)); record = ICCore::Record{}; }
     });
@@ -183,8 +183,8 @@ void compareReceptor(const std::string& path)
         reader.loadNewFile(path);
         reader.loadInComplex(complex, MoleType::PROTEIN);
         const std::vector<const ICMole::Molecule*> molecules(complex.firstMole(), complex.lastMole());
-        ICCore::LegacyPreparation prepared;
-        legacy = ICCore::recordFromLegacy(molecules, {path, 0, molecules.empty() ? "" : molecules.front()->getName()}, prepared);
+        ICLegacyBridge::LegacyPreparation prepared;
+        legacy = ICLegacyBridge::recordFromLegacy(molecules, {path, 0, molecules.empty() ? "" : molecules.front()->getName()}, prepared);
     });
     const long nativeError = errorCode([&] { native = ICIO::readMol2Receptor(path); });
 

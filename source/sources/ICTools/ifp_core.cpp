@@ -6,7 +6,7 @@
 #include <tuple>
 
 #include "headers/ICCore/chem_tables.h"
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICMole/complex.h"
 #include "headers/ICMole/residu.h"
 #include "headers/ICIO/mol2_source.h"
@@ -116,11 +116,11 @@ ICCore::Record legacyReceptor(const std::string& path) {
         throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
     }
     const std::vector<const Molecule*> molecules(complex.firstMole(), complex.lastMole());
-    ICCore::LegacyPreparation prepared;
+    ICLegacyBridge::LegacyPreparation prepared;
     prepared.atomTypes    = false;
     prepared.residueTypes = false;
     prepared.rings        = false;
-    return ICCore::recordFromLegacy(molecules, {path, 0, molecules.front()->getName()}, prepared);
+    return ICLegacyBridge::recordFromLegacy(molecules, {path, 0, molecules.front()->getName()}, prepared);
 }
 
 }
@@ -145,7 +145,7 @@ ICCore::Record InputReader::receptor(const std::string& path) const {
 }
 
 std::unique_ptr<ICCore::RecordSource> InputReader::ligands(const std::string& path) const {
-    if (!isMol2(path)) return std::make_unique<ICCore::LegacyFileSource>(path, MoleType::LIGAND);
+    if (!isMol2(path)) return std::make_unique<ICLegacyBridge::LegacyFileSource>(path, MoleType::LIGAND);
     return std::make_unique<ICIO::Mol2Source>(path, pipeline_, options_, diagnostics_.get());
 }
 

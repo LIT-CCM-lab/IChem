@@ -141,9 +141,11 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICCore/core_types.cpp
     source/sources/ICCore/topology.cpp
     source/sources/ICCore/entity.cpp
-    source/sources/ICCore/legacy_bridge.cpp
     source/sources/ICCore/sites.cpp
     source/sources/ICCore/site_geometry.cpp
+
+    # Conversion of ICMole molecules to ICCore records (IChem 6 migration)
+    source/sources/ICLegacyBridge/legacy_bridge.cpp
 
     # Native readers (IChem 6 migration)
     source/sources/ICIO/mol2_blocks.cpp

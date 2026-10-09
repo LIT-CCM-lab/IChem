@@ -13,7 +13,7 @@
 #include <tuple>
 #include <vector>
 
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICCore/topology_builder.h"
 #include "headers/ICInteract/pipeline.h"
 #include "headers/ICMole/complex.h"
@@ -260,7 +260,7 @@ ICCore::Record readReceptor(const std::string& path)
     reader.loadNewFile(path);
     reader.loadInComplex(complex, MoleType::PROTEIN);
     const std::vector<const ICMole::Molecule*> molecules(complex.firstMole(), complex.lastMole());
-    return ICCore::recordFromLegacy(molecules, {path, 0, ""});
+    return ICLegacyBridge::recordFromLegacy(molecules, {path, 0, ""});
 }
 
 /** @brief One interaction, sides as sorted atoms (stacking angles left out on request) */
@@ -309,7 +309,7 @@ void testComplexes()
         const ICCore::SiteIndex recSites(*receptor.topology);
         const PartnerFrame recFrame(recSites, receptor.conformation, rules);
 
-        ICCore::LegacyFileSource source(protlig + entry + "/redocked.mol2", MoleType::LIGAND);
+        ICLegacyBridge::LegacyFileSource source(protlig + entry + "/redocked.mol2", MoleType::LIGAND);
         ICCore::Record ligand;
         std::size_t records = 0;
         while (source.next(ligand) && records++ < 5)

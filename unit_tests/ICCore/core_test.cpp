@@ -9,7 +9,7 @@
 #include <string>
 #include <unordered_map>
 
-#include "headers/ICCore/legacy_bridge.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICCore/site_geometry.h"
 #include "headers/ICCore/sites.h"
 #include "headers/ICCore/topology_builder.h"
@@ -22,6 +22,7 @@
 #include "headers/ICPars/molereader.h"
 
 using namespace ICCore;
+using namespace ICLegacyBridge;
 
 namespace
 {
