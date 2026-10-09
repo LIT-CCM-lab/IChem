@@ -2,6 +2,7 @@
 #define ICLEGACYBRIDGE_LEGACY_BRIDGE_H
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -93,6 +94,16 @@ private:
     std::size_t                         numRecords_ = 0;
     std::unique_ptr<ICMole::Molecule>   lastMolecule_;
 };
+
+/**
+ * @brief Every record of a receptor file read by ICMole (formats without
+ * native reader, i.e. PDB), as MoleReader::loadInComplex, without perception
+ * @return std::nullopt when the file has no protein molecule
+ */
+std::optional<ICCore::Record> readLegacyReceptor(const std::string& path);
+
+/** @brief Ligand records of a file read by ICMole (formats without native reader, i.e. PDB) */
+std::unique_ptr<ICCore::RecordSource> openLegacyLigands(const std::string& path);
 
 }
 

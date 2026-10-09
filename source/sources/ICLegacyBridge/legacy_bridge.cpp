@@ -7,6 +7,7 @@
 #include "headers/ICMole/atom.h"
 #include "headers/ICMole/bond.h"
 #include "headers/ICMole/chain.h"
+#include "headers/ICMole/complex.h"
 #include "headers/ICMole/cycle.h"
 #include "headers/ICMole/moledata.h"
 #include "headers/ICMole/molecule.h"
@@ -309,6 +310,38 @@ bool LegacyFileSource::next(Record& record)
 std::unique_ptr<ICMole::Molecule> LegacyFileSource::takeLastMolecule()
 {
     return std::move(lastMolecule_);
+}
+
+
+
+////////////////////////////////////////////////////////////////////////////////
+//////////////////////////// FORMATS WITHOUT READER /////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+std::optional<Record> readLegacyReceptor(const std::string& path)
+{
+    ICMole::Residu::loadRules();
+    ICMole::Molecule::loadRules();
+
+    ICMole::Complex complex;
+    ICMole::MoleReader reader;
+    reader.loadNewFile(path);
+    reader.loadInComplex(complex, MoleType::PROTEIN);
+    if (complex.getMole(MoleType::PROTEIN) == nullptr) return std::nullopt;
+
+    const std::vector<const ICMole::Molecule*> molecules(complex.firstMole(), complex.lastMole());
+    LegacyPreparation prepared;
+    prepared.atomTypes    = false;
+    prepared.residueTypes = false;
+    prepared.rings        = false;
+    return recordFromLegacy(molecules, {path, 0, molecules.front()->getName()}, prepared);
+}
+
+std::unique_ptr<RecordSource> openLegacyLigands(const std::string& path)
+{
+    ICMole::Residu::loadRules();
+    ICMole::Molecule::loadRules();
+    return std::make_unique<LegacyFileSource>(path, MoleType::LIGAND);
 }
 
 }

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "headers/ICCore/perception.h"
 #include "headers/ICTools/ifp_module.hpp"
 #include "headers/ICCalcs/interaction.h"
 #include "ichemo.h"
@@ -71,6 +72,9 @@ struct IFPOptions {
     bool includeSolvent = true;
     bool includeCofactor = true;
     bool oldHydrophobic  = true;
+
+    // Ring aromaticity of the native perception (--oldAro: BOND_COUNT)
+    ICCore::AromaticityModel aromaticity = ICCore::AromaticityModel::SP2_PLANAR;
 
     // 11 bit mask
     unsigned bitMask = 0;

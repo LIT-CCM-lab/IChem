@@ -3,15 +3,12 @@
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <tuple>
 
 #include "headers/ICCore/chem_tables.h"
-#include "headers/ICLegacyBridge/legacy_bridge.h"
-#include "headers/ICMole/complex.h"
-#include "headers/ICMole/residu.h"
 #include "headers/ICIO/mol2_source.h"
-#include "headers/ICMole/molecule.h"
-#include "headers/ICPars/molereader.h"
+#include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICPerceive/pipeline.h"
 
 using namespace std;
@@ -108,29 +105,19 @@ bool isMol2(const std::string& path) {
 
 // Receptor file read by ICMole (formats other than MOL2): no perception
 ICCore::Record legacyReceptor(const std::string& path) {
-    Complex complex;
-    MoleReader reader;
-    reader.loadNewFile(path);
-    reader.loadInComplex(complex, MoleType::PROTEIN);
-    if (complex.getMole(MoleType::PROTEIN) == nullptr) {
+    std::optional<ICCore::Record> record = ICLegacyBridge::readLegacyReceptor(path);
+    if (!record) {
         throw MoleExcept(9020102, "IChem::IFP", "No protein found in " + path);
     }
-    const std::vector<const Molecule*> molecules(complex.firstMole(), complex.lastMole());
-    ICLegacyBridge::LegacyPreparation prepared;
-    prepared.atomTypes    = false;
-    prepared.residueTypes = false;
-    prepared.rings        = false;
-    return ICLegacyBridge::recordFromLegacy(molecules, {path, 0, molecules.front()->getName()}, prepared);
+    return std::move(*record);
 }
 
 }
 
-InputReader::InputReader()
+InputReader::InputReader(ICCore::AromaticityModel aromaticity)
     : diagnostics_(std::make_unique<StderrDiagnostics>()),
       pipeline_(ICPerceive::mol2Pipeline(diagnostics_.get())) {
-    // --oldAro is a global option of the command line (and of the API calls)
-    options_.aromaticity = Molecule::getAromaticityMode() == AromaticityMode::BOND_COUNT
-                         ? ICCore::AromaticityModel::BOND_COUNT : ICCore::AromaticityModel::SP2_PLANAR;
+    options_.aromaticity = aromaticity;
 }
 
 InputReader::~InputReader() = default;
@@ -145,7 +132,7 @@ ICCore::Record InputReader::receptor(const std::string& path) const {
 }
 
 std::unique_ptr<ICCore::RecordSource> InputReader::ligands(const std::string& path) const {
-    if (!isMol2(path)) return std::make_unique<ICLegacyBridge::LegacyFileSource>(path, MoleType::LIGAND);
+    if (!isMol2(path)) return ICLegacyBridge::openLegacyLigands(path);
     return std::make_unique<ICIO::Mol2Source>(path, pipeline_, options_, diagnostics_.get());
 }
 
@@ -349,7 +336,7 @@ IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInterac
 ////////////////////////////////////////////////////////////////////////////////
 
 ReceptorFile::ReceptorFile(const std::string& path, const IFPOptions& options)
-    : calculator_(options) {
+    : reader_(options.aromaticity), calculator_(options) {
     std::vector<ICCore::ConformationRef> refs;
     loadReceptors(reader_, {path}, registry_, receptors_, refs);
     layout_ = buildLayout(receptors_, options);

@@ -266,7 +266,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     std::vector<ICCore::ConformationRef> receptorRefs;
     std::vector<ICCore::ConformationRef> ligandRefs;
 
-    const InputReader reader;
+    const InputReader reader(options.aromaticity);
     loadReceptors(reader, inputs.receptorFiles, registry, receptors, receptorRefs);
     loadLigands(reader, inputs.ligandFiles, registry, ligands, ligandRefs);
 

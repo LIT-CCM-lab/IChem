@@ -104,15 +104,15 @@ void runIFP(const std::vector<std::string> &Input_Values, const OptionMap &Opt_V
     }
 
     IFPOptions options = parseIFPOptions(Opt_Values);
+    // --oldAro is a global option of the command line
+    options.aromaticity = Molecule::getAromaticityMode() == AromaticityMode::BOND_COUNT
+                        ? ICCore::AromaticityModel::BOND_COUNT : ICCore::AromaticityModel::SP2_PLANAR;
 
     if (!ensemble && options.pairingGiven) {
         throw MoleExcept(9020101, "IChem::IFP", "Option -multi is only used with the -r / -l lists or the protein + ligand form");
     }
 
     try {
-        Residu::loadRules();
-        Molecule::loadRules();
-
         if (ensemble) {
             const EnsembleInputs inputs = isEnsembleForm(Input_Values)
                 ? parseEnsembleInputs(Input_Values)

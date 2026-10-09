@@ -61,12 +61,12 @@ private:
 
 /**
  * @brief Reader of the IFP inputs: MOL2 files natively (ICIO reader and
- * ICPerceive perception: atom typing, rings and aromaticity of the global
- * --oldAro setting, residue classes), other formats by ICMole
+ * ICPerceive perception: atom typing, rings and aromaticity, residue
+ * classes), other formats by ICMole through ICLegacyBridge (no perception)
  */
 class InputReader {
 public:
-    InputReader();
+    explicit InputReader(ICCore::AromaticityModel aromaticity);
     ~InputReader();
 
     /**
