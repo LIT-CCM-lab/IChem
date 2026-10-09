@@ -14,12 +14,13 @@ namespace ICCore { class NeighborSearch; }
 
 /**
  * @file perception.h
- * @brief Perception of the pharmacophores of a conformation.
+ * @brief Perception of the pharmacophores of a molecule.
  *
  * Each PharmacophoreRule is one definition of one pharmacophore type (e.g.
- * one hydrophobic pharmacophore per hydrophobic atom). A PerceptionRules
- * object lists the definitions used for one partner: two partners of a
- * complex may use different definitions.
+ * one hydrophobic pharmacophore per hydrophobic atom). It defines the
+ * pharmacophores from the topology (define), and gives their coordinates in a
+ * conformation (locate). A PerceptionRules object lists the definitions used
+ * for one partner: two partners of a complex may use different definitions.
  */
 namespace ICPharm
 {
@@ -39,13 +40,16 @@ private:
     std::unique_ptr<ICCore::NeighborSearch> search_;
 };
 
-/** @brief What a rule sees: one conformation, its atom typing, and the atoms allowed as anchors */
+/**
+ * @brief What a rule sees: the atom typing, the atoms allowed as anchors and,
+ * for the rules looking at coordinates (needsEnvironment), one conformation
+ */
 struct PerceptionInput
 {
     const ICCore::SiteIndex&      sites;
-    const ICCore::Conformation&   conformation;
-    std::span<const std::uint8_t> region;                 /*!< Non-zero for the atoms of the region; empty: every atom */
-    const Environment*            environment = nullptr;  /*!< Set when a rule needs it */
+    std::span<const std::uint8_t> region;                  /*!< Non-zero for the atoms of the region; empty: every atom */
+    const ICCore::Conformation*   conformation = nullptr;  /*!< Set when a rule needs the environment */
+    const Environment*            environment  = nullptr;  /*!< Set when a rule needs it */
 
     const ICCore::Topology& topology() const { return sites.topology(); }
     bool inRegion(AtomIndex atom) const { return region.empty() || region[atom] != 0; }
@@ -59,11 +63,23 @@ public:
 
     virtual PharmacophoreType type() const = 0;
 
-    /** @brief True when perceive() needs PerceptionInput::environment */
+    /**
+     * @brief True when define() looks at the coordinates (PerceptionInput
+     * conformation and environment): the model is then valid for one
+     * conformation only
+     */
     virtual bool needsEnvironment() const { return false; }
 
-    /** @brief Appends the pharmacophores of the conformation anchored in the region */
-    virtual void perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const = 0;
+    /** @brief Appends the pharmacophores of the molecule anchored in the region */
+    virtual void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const = 0;
+
+    /**
+     * @brief Points and directions, in one conformation, of the pharmacophores
+     * [first, last) that define() appended. By default: the anchor atom, and
+     * the atom of each direction.
+     */
+    virtual void locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,
+                        const ICCore::Conformation& conformation, PharmacophoreSet::Writer& out) const;
 };
 
 /** @brief Options of the default definitions */
@@ -82,19 +98,28 @@ public:
     /** @brief The definitions reproducing the legacy interaction sites (see rules.h) */
     static PerceptionRules defaults(const PerceptionOptions& options = {});
 
-    PerceptionRules& add(std::unique_ptr<PharmacophoreRule> rule);
+    PerceptionRules& add(std::shared_ptr<const PharmacophoreRule> rule);
 
-    std::span<const std::unique_ptr<PharmacophoreRule>> rules() const { return rules_; }
+    std::span<const std::shared_ptr<const PharmacophoreRule>> rules() const { return rules_; }
+
+    /** @brief True when the pharmacophores depend on the coordinates (a rule needs the environment) */
+    bool dependsOnCoordinates() const;
 
     /**
-     * @brief Pharmacophores of one conformation
-     * @param region Non-zero for the atoms allowed as anchors (empty: every atom)
+     * @brief Pharmacophores of a molecule, without coordinates
+     * @param region       Non-zero for the atoms allowed as anchors (empty: every atom)
+     * @param conformation Required when dependsOnCoordinates(); the model is then valid for it only
      */
+    std::shared_ptr<const PharmacophoreModel> model(const ICCore::SiteIndex& sites,
+                                                    std::span<const std::uint8_t> region = {},
+                                                    const ICCore::Conformation* conformation = nullptr) const;
+
+    /** @brief Pharmacophores of one conformation, every type located */
     PharmacophoreSet perceive(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
                               std::span<const std::uint8_t> region = {}) const;
 
 private:
-    std::vector<std::unique_ptr<PharmacophoreRule>> rules_;
+    std::vector<std::shared_ptr<const PharmacophoreRule>> rules_;
 };
 
 }

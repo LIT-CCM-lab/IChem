@@ -278,17 +278,31 @@ IFPCalculator::IFPCalculator(const IFPOptions& options)
       ligandRules_(ICPharm::PerceptionRules::defaults()),
       pipeline_(detectionSettings(options)) {}
 
-std::unique_ptr<ICInteract::PartnerFrame> IFPCalculator::receptorFrame(const ICCore::SiteIndex& sites,
+void IFPCalculator::prepare(ReceptorEntity& receptor) const {
+    if (!receptorRules_.dependsOnCoordinates()) receptor.model = receptorRules_.model(*receptor.sites);
+}
+
+void IFPCalculator::prepare(LigandEntity& ligand) const {
+    ligand.model = ligandModel(*ligand.sites);
+}
+
+std::shared_ptr<const ICPharm::PharmacophoreModel> IFPCalculator::ligandModel(const ICCore::SiteIndex& sites) const {
+    return ligandRules_.model(sites);
+}
+
+std::unique_ptr<ICInteract::PartnerFrame> IFPCalculator::receptorFrame(const ReceptorEntity& receptor,
                                                                        const ICCore::Conformation& conformation) const {
-    return std::make_unique<ICInteract::PartnerFrame>(sites, conformation, receptorRules_);
+    std::shared_ptr<const ICPharm::PharmacophoreModel> model = receptor.model;
+    if (!model) model = receptorRules_.model(*receptor.sites, {}, &conformation);
+    return std::make_unique<ICInteract::PartnerFrame>(std::move(model), conformation, pipeline_.needs());
 }
 
 // IFP view of the interactions: the receptor (partner A) is the reference
 IFPResult IFPCalculator::compute(const ReceptorEntity& receptor, const ICInteract::PartnerFrame& receptorFrame,
-                                 const ICCore::SiteIndex& ligandSites, const ICCore::Conformation& ligandConformation,
-                                 const Layout& layout) const {
+                                 std::shared_ptr<const ICPharm::PharmacophoreModel> ligandModel,
+                                 const ICCore::Conformation& ligandConformation, const Layout& layout) const {
 
-    const ICInteract::PartnerFrame ligandFrame(ligandSites, ligandConformation, ligandRules_);
+    const ICInteract::PartnerFrame ligandFrame(std::move(ligandModel), ligandConformation, pipeline_.needs());
     const ICInteract::InteractionTable table = pipeline_.detect(receptorFrame, ligandFrame);
     const ICPharm::PharmacophoreSet& recPharm = receptorFrame.pharmacophores();
     const ICPharm::PharmacophoreSet& ligPharm = ligandFrame.pharmacophores();
@@ -331,8 +345,8 @@ ReceptorFile::ReceptorFile(const std::string& path, const IFPOptions& options)
     std::vector<ICCore::ConformationRef> refs;
     loadReceptors(reader_, {path}, registry_, receptors_, refs);
     layout_ = buildLayout(receptors_, options);
-    frame_  = calculator_.receptorFrame(*receptors_.front().sites,
-                                        registry_.entity(receptors_.front().entity).conformation(0));
+    calculator_.prepare(receptors_.front());
+    frame_  = calculator_.receptorFrame(receptors_.front(), registry_.entity(receptors_.front().entity).conformation(0));
 }
 
 ReceptorFile::~ReceptorFile() = default;
@@ -350,7 +364,8 @@ std::vector<LigandIFP> ReceptorFile::fingerprints(const std::string& ligandFile)
         LigandIFP ligand;
         ligand.name     = record.conformation.info().name;
         ligand.topology = record.topology;
-        ligand.result   = calculator_.compute(receptors_.front(), *frame_, sites, record.conformation, layout_);
+        ligand.result   = calculator_.compute(receptors_.front(), *frame_, calculator_.ligandModel(sites),
+                                              record.conformation, layout_);
         ligands.push_back(std::move(ligand));
         record = ICCore::Record{};
     }

@@ -22,7 +22,7 @@ namespace ICPharm
 class AtomRule : public PharmacophoreRule
 {
 public:
-    void perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const override;
+    void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
 
 protected:
     /** @brief Atoms to consider, in atom order */
@@ -30,16 +30,18 @@ protected:
 
     virtual bool accepts(const PerceptionInput& /*input*/, AtomIndex /*atom*/) const { return true; }
 
-    /** @brief Directions of the pharmacophore of an accepted atom (none by default) */
-    virtual void directions(const PerceptionInput& /*input*/, AtomIndex /*atom*/,
-                            std::vector<Direction>& /*out*/) const {}
+    /** @brief Atoms giving the directions of the pharmacophore of an accepted atom (none by default) */
+    virtual std::span<const AtomIndex> directionAtoms(const PerceptionInput& /*input*/, AtomIndex /*atom*/) const
+    {
+        return {};
+    }
 };
 
 /** @brief Atom with hydrogens: one direction per bonded hydrogen, in neighbour order */
 class HydrogenDonorRule : public AtomRule
 {
 protected:
-    void directions(const PerceptionInput& input, AtomIndex atom, std::vector<Direction>& out) const override;
+    std::span<const AtomIndex> directionAtoms(const PerceptionInput& input, AtomIndex atom) const override;
 };
 
 /** @brief H-bond donor (N, O, S bearing a hydrogen) */
@@ -112,7 +114,7 @@ class MetalAcceptor final : public AtomRule
 {
 public:
     PharmacophoreType type() const override { return PharmacophoreType::METAL_ACCEPTOR; }
-    void perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const override;
+    void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
 protected:
     std::span<const AtomIndex> candidates(const ICCore::SiteIndex& sites) const override;
 };
@@ -151,7 +153,9 @@ class AromaticRing final : public PharmacophoreRule
 {
 public:
     PharmacophoreType type() const override { return PharmacophoreType::AROMATIC_RING; }
-    void perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const override;
+    void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
+    void locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,
+                const ICCore::Conformation& conformation, PharmacophoreSet::Writer& out) const override;
 };
 
 }

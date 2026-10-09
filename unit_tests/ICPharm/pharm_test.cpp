@@ -2,6 +2,7 @@
 // receptors and ligands converted from ICMole.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "headers/ICLegacyBridge/legacy_bridge.h"
+#include "headers/ICCore/error.h"
 #include "headers/ICCore/site_geometry.h"
 #include "headers/ICCore/sites.h"
 #include "headers/ICMole/complex.h"
@@ -137,6 +139,92 @@ void testDefaults(const ICCore::Record& record)
             CHECK(same(set.directionEnd(p, k + 1), rings.atomNormalPoint(r, k)));
         }
     }
+}
+
+/** @brief Same pharmacophores, coordinates of the located types bit-equal, NaN for the others */
+void checkSameSet(const PharmacophoreSet& actual, const PharmacophoreSet& expected, const PharmacophoreNeeds& needs)
+{
+    CHECK(actual.size() == expected.size());
+    if (actual.size() != expected.size()) return;
+    for (PharmacophoreIndex p = 0; p < expected.size(); ++p)
+    {
+        CHECK(actual.type(p) == expected.type(p));
+        CHECK(actual.residue(p) == expected.residue(p));
+        CHECK(actual.anchor(p) == expected.anchor(p));
+        CHECK(actual.orderKey(p) == expected.orderKey(p));
+        CHECK(std::ranges::equal(actual.members(p), expected.members(p)));
+        CHECK(actual.numDirections(p) == expected.numDirections(p));
+        const bool located = needs.has(expected.type(p));
+        CHECK(located ? same(actual.point(p), expected.point(p)) : std::isnan(actual.point(p).x));
+        for (std::size_t k = 0; k < expected.numDirections(p); ++k)
+        {
+            CHECK(actual.directionAtom(p, k) == expected.directionAtom(p, k));
+            CHECK(located ? same(actual.directionEnd(p, k), expected.directionEnd(p, k))
+                          : std::isnan(actual.directionEnd(p, k).x));
+        }
+    }
+}
+
+/**
+ * @brief One model per topology, located in several conformations: the same
+ * sets as perceiving each conformation, and only the types asked for
+ */
+void testModel(const ICCore::Record& record)
+{
+    const ICCore::SiteIndex sites(*record.topology);
+    const PerceptionRules rules = PerceptionRules::defaults();
+    CHECK(!rules.dependsOnCoordinates());
+    const std::shared_ptr<const PharmacophoreModel> model = rules.model(sites);
+
+    // The record, and a moved copy of it
+    ICCore::Conformation moved(record.conformation.numAtoms());
+    for (AtomIndex a = 0; a < moved.numAtoms(); ++a)
+    {
+        const Vec3 p = record.conformation.position(a);
+        moved.setPosition(a, {p.y + 1.5, p.z - 2.25, p.x * 0.5});
+    }
+    for (const ICCore::Conformation* conf : std::initializer_list<const ICCore::Conformation*>{&record.conformation, &moved})
+    {
+        const PharmacophoreSet expected = rules.perceive(sites, *conf);
+        checkSameSet(PharmacophoreSet(model, *conf), expected, PharmacophoreNeeds::all());
+
+        PharmacophoreNeeds some;
+        some.add(PharmacophoreType::HYDROPHOBIC).add(PharmacophoreType::AROMATIC_RING);
+        const PharmacophoreSet part(model, *conf, some);
+        CHECK(part.located() == some);
+        checkSameSet(part, expected, some);
+        checkSameSet(PharmacophoreSet(model, *conf, PharmacophoreNeeds()), expected, PharmacophoreNeeds());
+    }
+
+    // Rules looking at the environment need a conformation
+    PerceptionOptions options;
+    options.hydrophobicEnvironment = true;
+    const PerceptionRules environment = PerceptionRules::defaults(options);
+    CHECK(environment.dependsOnCoordinates());
+    unsigned int code = 0;
+    try
+    {
+        environment.model(sites);
+    }
+    catch (ICCore::Error& e)
+    {
+        code = e.getCode();
+    }
+    CHECK(code == 5070101);
+    checkSameSet(PharmacophoreSet(environment.model(sites, {}, &record.conformation), record.conformation),
+                 environment.perceive(sites, record.conformation), PharmacophoreNeeds::all());
+
+    // A conformation of another topology
+    code = 0;
+    try
+    {
+        PharmacophoreSet(model, ICCore::Conformation(record.conformation.numAtoms() + 1));
+    }
+    catch (ICCore::Error& e)
+    {
+        code = e.getCode();
+    }
+    CHECK(code == 5070201);
 }
 
 /** @brief A region keeps exactly the pharmacophores anchored in it, unchanged */
@@ -298,6 +386,8 @@ int main()
             testDefaults(ligand);
             testRegion(receptor);
             testEnvironment(receptor);
+            testModel(receptor);
+            testModel(ligand);
         }
     }
     catch (ICMole::MoleExcept& e)

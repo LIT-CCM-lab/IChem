@@ -279,6 +279,11 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
 
     const Layout layout = buildLayout(receptors, options);
 
+    // Pharmacophores of each topology, once for all its conformations
+    const IFPCalculator calculator(options);
+    for (ReceptorEntity& receptor : receptors) calculator.prepare(receptor);
+    for (LigandEntity& ligand : ligands)       calculator.prepare(ligand);
+
     // Registry entity -> position in receptors / ligands
     std::unordered_map<std::size_t, std::size_t> receptorSlot;
     std::unordered_map<std::size_t, std::size_t> ligandSlot;
@@ -287,8 +292,6 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
 
     // Complexes (receptor slot, ligand slot), written in this order
     std::map<std::pair<std::size_t, std::size_t>, ComplexOutput> outputs;
-
-    const IFPCalculator calculator(options);
 
     // Pairs in output order
     struct PairTask { std::size_t r, i, l, j; };
@@ -314,7 +317,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     for (const PairTask& task : tasks) {
         auto& frame = frames[{task.r, task.i}];
         if (!frame) {
-            frame = calculator.receptorFrame(*receptors[task.r].sites,
+            frame = calculator.receptorFrame(receptors[task.r],
                                              registry.entity(receptors[task.r].entity).conformation(task.i));
         }
     }
@@ -332,7 +335,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
             const PairTask& task = tasks[first + k];
             const ReceptorEntity& receptor = receptors[task.r];
             const LigandEntity& ligand = ligands[task.l];
-            const IFPResult result = calculator.compute(receptor, *frames.at({task.r, task.i}), *ligand.sites,
+            const IFPResult result = calculator.compute(receptor, *frames.at({task.r, task.i}), ligand.model,
                                                         registry.entity(ligand.entity).conformation(task.j), layout);
             results[k] = formatPair(result, receptor.sites->topology(), ligand.sites->topology());
         });

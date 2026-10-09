@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "headers/ICLegacyBridge/legacy_bridge.h"
+#include "headers/ICCore/error.h"
 #include "headers/ICCore/topology_builder.h"
 #include "headers/ICInteract/pipeline.h"
 #include "headers/ICMole/complex.h"
@@ -99,6 +100,8 @@ public:
     }
 
     const PartnerFrame& frame() const { return *frame_; }
+    const ICCore::SiteIndex& sites() const { return *sites_; }
+    const ICCore::Conformation& conformation() const { return conformation_; }
 
 private:
     ICCore::TopologyBuilder                  builder_;
@@ -264,6 +267,54 @@ ICCore::Record readReceptor(const std::string& path)
 }
 
 /** @brief One interaction, sides as sorted atoms (stacking angles left out on request) */
+/** @brief Pharmacophore types located for each set of kinds and filters */
+void testNeeds()
+{
+    using ICPharm::PharmacophoreNeeds;
+    auto needsOf = [](std::initializer_list<InteractionKind> kinds, bool cluster) {
+        DetectionSettings settings;
+        settings.kinds = 0;
+        for (const InteractionKind kind : kinds) settings.kinds |= 1u << static_cast<unsigned>(kind);
+        settings.clusterHydrophobic = cluster;
+        return DetectionPipeline(settings).needs();
+    };
+
+    CHECK(DetectionPipeline{DetectionSettings{}}.needs() == PharmacophoreNeeds::all());
+    CHECK(needsOf({InteractionKind::HYDROPHOBIC}, false) == PharmacophoreNeeds().add(PharmacophoreType::HYDROPHOBIC));
+    CHECK(needsOf({InteractionKind::HBOND}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::HB_DONOR).add(PharmacophoreType::HB_ACCEPTOR));
+    CHECK(needsOf({InteractionKind::WEAK_HBOND}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::HB_DONOR).add(PharmacophoreType::HB_ACCEPTOR)
+                                 .add(PharmacophoreType::WEAK_HB_DONOR).add(PharmacophoreType::WEAK_HB_ACCEPTOR));
+    CHECK(needsOf({InteractionKind::HBOND}, true)
+          == PharmacophoreNeeds().add(PharmacophoreType::HB_DONOR).add(PharmacophoreType::HB_ACCEPTOR)
+                                 .add(PharmacophoreType::HYDROPHOBIC));
+    CHECK(needsOf({InteractionKind::PI_CATION}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::AROMATIC_RING).add(PharmacophoreType::CATION));
+    CHECK(needsOf({InteractionKind::METAL, InteractionKind::IONIC}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::METAL).add(PharmacophoreType::METAL_ACCEPTOR)
+                                 .add(PharmacophoreType::CATION).add(PharmacophoreType::ANION));
+
+    // Reading the points of a type that was not located is an error
+    Partner a;
+    a.atom(8, {0, 0, 0}, flags({AtomFlag::DONOR}));
+    a.build();
+    const ICPharm::PerceptionRules rules = ICPharm::PerceptionRules::defaults();
+    const PartnerFrame frame(rules.model(a.sites()), a.conformation(),
+                             PharmacophoreNeeds().add(PharmacophoreType::HYDROPHOBIC));
+    CHECK(frame.points(PharmacophoreType::HYDROPHOBIC).empty());
+    unsigned int code = 0;
+    try
+    {
+        frame.points(PharmacophoreType::HB_DONOR);
+    }
+    catch (ICCore::Error& e)
+    {
+        code = e.getCode();
+    }
+    CHECK(code == 5080101);
+}
+
 using Signature = std::tuple<InteractionKind, Side, std::vector<AtomIndex>, std::vector<AtomIndex>, double, double, AtomIndex>;
 
 std::vector<Signature> signatures(const InteractionTable& table, const PartnerFrame& first, const PartnerFrame& second,
@@ -325,6 +376,17 @@ void testComplexes()
             std::sort(swapped.begin(), swapped.end());
             CHECK(direct == swapped);
 
+            // Frames locating only the types the pipeline reads, from models: same interactions
+            const auto recModel = rules.model(recSites);
+            const auto ligModel = rules.model(ligSites);
+            for (const DetectionPipeline* pipeline : {&raw, &legacyLike})
+            {
+                const PartnerFrame recNeeded(recModel, receptor.conformation, pipeline->needs());
+                const PartnerFrame ligNeeded(ligModel, ligand.conformation, pipeline->needs());
+                CHECK(signatures(pipeline->detect(recFrame, ligFrame), recFrame, ligFrame, false)
+                      == signatures(pipeline->detect(recNeeded, ligNeeded), recNeeded, ligNeeded, false));
+            }
+
             // Frames restricted to the interface: same interactions, same order
             for (const DetectionPipeline* pipeline : {&raw, &legacyLike})
             {
@@ -356,6 +418,7 @@ int main()
         testPiCation();
         testStacking();
         testHydrophobic();
+        testNeeds();
         testComplexes();
     }
     catch (ICMole::MoleExcept& e)

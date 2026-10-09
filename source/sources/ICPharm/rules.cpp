@@ -7,23 +7,19 @@ namespace ICPharm
 
 using ICCore::Feature;
 
-void AtomRule::perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const
+void AtomRule::define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const
 {
     const ICCore::Topology& topology = input.topology();
-    std::vector<Direction> dirs;
     for (const AtomIndex a : candidates(input.sites))
     {
         if (!input.inRegion(a) || !accepts(input, a)) continue;
-        dirs.clear();
-        directions(input, a, dirs);
-        out.add(type(), topology.atomResidue(a), input.conformation.position(a), a, {&a, 1}, dirs);
+        out.add(type(), topology.atomResidue(a), a, {&a, 1}, directionAtoms(input, a));
     }
 }
 
-void HydrogenDonorRule::directions(const PerceptionInput& input, AtomIndex atom, std::vector<Direction>& out) const
+std::span<const AtomIndex> HydrogenDonorRule::directionAtoms(const PerceptionInput& input, AtomIndex atom) const
 {
-    for (const AtomIndex h : input.sites.hydrogens(atom))
-        out.push_back({input.conformation.position(h), h});
+    return input.sites.hydrogens(atom);
 }
 
 std::span<const AtomIndex> HBDonor::candidates(const ICCore::SiteIndex& sites) const
@@ -71,7 +67,7 @@ std::span<const AtomIndex> MetalAcceptor::candidates(const ICCore::SiteIndex& si
     return sites.atoms(Feature::ACCEPTOR);
 }
 
-void MetalAcceptor::perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const
+void MetalAcceptor::define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const
 {
     const ICCore::Topology& topology = input.topology();
     for (AtomIndex a = 0; a < topology.numAtoms(); ++a)
@@ -80,7 +76,7 @@ void MetalAcceptor::perceive(const PerceptionInput& input, PharmacophoreSet::Bui
         const std::uint8_t z = topology.atomicNumber(a);
         const bool anion = (z == 7 || z == 8 || z == 16) && topology.perceivedCharge(a) < 0;
         if (!input.sites.features(a).has(Feature::ACCEPTOR) && !anion) continue;
-        out.add(type(), topology.atomResidue(a), input.conformation.position(a), a, {&a, 1});
+        out.add(type(), topology.atomResidue(a), a, {&a, 1});
     }
 }
 
@@ -94,7 +90,7 @@ bool HydrophobicAtom::accepts(const PerceptionInput& input, AtomIndex atom) cons
     if (!environment_) return true;
 
     std::vector<AtomIndex> neighbours;
-    input.environment->neighbours(input.conformation.position(atom), radius_, neighbours);
+    input.environment->neighbours(input.conformation->position(atom), radius_, neighbours);
     std::size_t hydrophobic = 0;
     for (const AtomIndex n : neighbours)
         if (input.sites.features(n).has(Feature::HYDROPHOBIC)) ++hydrophobic;
@@ -102,13 +98,12 @@ bool HydrophobicAtom::accepts(const PerceptionInput& input, AtomIndex atom) cons
         && 100.0 * static_cast<double>(hydrophobic) / static_cast<double>(neighbours.size()) > minPercent_;
 }
 
-void AromaticRing::perceive(const PerceptionInput& input, PharmacophoreSet::Builder& out) const
+void AromaticRing::define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const
 {
     const ICCore::Topology& topology = input.topology();
-    const ICCore::RingGeometry rings(input.sites, input.conformation);
     const auto groups = input.sites.aromaticRings();
 
-    std::vector<Direction> dirs;
+    std::vector<AtomIndex> dirAtoms;
     for (std::size_t r = 0; r < groups.size(); ++r)
     {
         const auto atoms = topology.groupAtoms(groups[r]);
@@ -116,10 +111,22 @@ void AromaticRing::perceive(const PerceptionInput& input, PharmacophoreSet::Buil
         for (const AtomIndex a : atoms) inRegion = inRegion || input.inRegion(a);
         if (!inRegion || atoms.empty()) continue;
 
-        dirs.clear();
-        dirs.push_back({rings.normalPoint(r), ICCore::NO_INDEX});
-        for (std::size_t k = 0; k < atoms.size(); ++k) dirs.push_back({rings.atomNormalPoint(r, k), atoms[k]});
-        out.add(type(), topology.atomResidue(atoms[0]), rings.centroid(r), ICCore::NO_INDEX, atoms, dirs);
+        dirAtoms.assign(1, ICCore::NO_INDEX);
+        dirAtoms.insert(dirAtoms.end(), atoms.begin(), atoms.end());
+        out.add(type(), topology.atomResidue(atoms[0]), ICCore::NO_INDEX, atoms, dirAtoms, static_cast<std::uint32_t>(r));
+    }
+}
+
+void AromaticRing::locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,
+                          const ICCore::Conformation& conformation, PharmacophoreSet::Writer& out) const
+{
+    const ICCore::RingGeometry rings(model.sites(), conformation);
+    for (PharmacophoreIndex p = first; p < last; ++p)
+    {
+        const std::size_t r = model.source(p);
+        out.setPoint(p, rings.centroid(r));
+        out.setDirectionEnd(p, 0, rings.normalPoint(r));
+        for (std::size_t k = 0; k + 1 < model.numDirections(p); ++k) out.setDirectionEnd(p, k + 1, rings.atomNormalPoint(r, k));
     }
 }
 

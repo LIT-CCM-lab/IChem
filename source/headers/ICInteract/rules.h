@@ -74,6 +74,9 @@ public:
     /** @brief Largest distance between the points of two pharmacophores of an interaction */
     virtual double cutoff() const = 0;
 
+    /** @brief Pharmacophore types whose points and directions detect() reads, on both partners */
+    virtual ICPharm::PharmacophoreNeeds needs() const = 0;
+
     virtual void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const = 0;
 };
 
@@ -87,6 +90,7 @@ public:
     explicit HydrophobicRule(const DistanceWindow& distance) : distance_(distance) {}
     std::vector<InteractionKind> kinds() const override { return {InteractionKind::HYDROPHOBIC}; }
     double cutoff() const override { return distance_.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::HYDROPHOBIC); }
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:
@@ -110,6 +114,7 @@ public:
         return {InteractionKind::STACK_FACE_FACE, InteractionKind::STACK_EDGE_FACE};
     }
     double cutoff() const override { return params_.distance.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::AROMATIC_RING); }
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:
@@ -133,6 +138,7 @@ public:
         return {weak_ ? InteractionKind::WEAK_HBOND : InteractionKind::HBOND};
     }
     double cutoff() const override { return params_.distance.max; }
+    ICPharm::PharmacophoreNeeds needs() const override;
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:
@@ -147,6 +153,7 @@ public:
     explicit IonicRule(const DistanceWindow& distance) : distance_(distance) {}
     std::vector<InteractionKind> kinds() const override { return {InteractionKind::IONIC}; }
     double cutoff() const override { return distance_.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::CATION).add(PharmacophoreType::ANION); }
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:
@@ -165,6 +172,7 @@ public:
     explicit PiCationRule(const PiCationParameters& params) : params_(params) {}
     std::vector<InteractionKind> kinds() const override { return {InteractionKind::PI_CATION}; }
     double cutoff() const override { return params_.distance.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::AROMATIC_RING).add(PharmacophoreType::CATION); }
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:
@@ -178,6 +186,7 @@ public:
     explicit MetalRule(const DistanceWindow& distance) : distance_(distance) {}
     std::vector<InteractionKind> kinds() const override { return {InteractionKind::METAL}; }
     double cutoff() const override { return distance_.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::METAL).add(PharmacophoreType::METAL_ACCEPTOR); }
     void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
 
 private:

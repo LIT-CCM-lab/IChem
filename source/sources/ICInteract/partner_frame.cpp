@@ -1,5 +1,6 @@
 #include "headers/ICInteract/partner_frame.h"
 
+#include "headers/ICCore/error.h"
 #include "headers/ICCore/neighbor_search.h"
 #include "headers/ICInteract/geometry.h"
 
@@ -11,13 +12,15 @@ namespace ICInteract
 using ICCore::AtomIndex;
 using ICCore::Feature;
 
-PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
-                           const ICPharm::PerceptionRules& rules, std::span<const std::uint8_t> region)
-    : sites_(&sites), conformation_(&conformation), pharmacophores_(rules.perceive(sites, conformation, region))
+PartnerFrame::PartnerFrame(std::shared_ptr<const ICPharm::PharmacophoreModel> model,
+                           const ICCore::Conformation& conformation, const ICPharm::PharmacophoreNeeds& needs)
+    : sites_(&model->sites()), conformation_(&conformation), pharmacophores_(std::move(model), conformation, needs)
 {
     for (std::size_t t = 0; t < ICPharm::NUM_PHARMACOPHORE_TYPES; ++t)
     {
-        const auto ofType = pharmacophores_.ofType(static_cast<PharmacophoreType>(t));
+        const auto type = static_cast<PharmacophoreType>(t);
+        if (!needs.has(type)) continue;
+        const auto ofType = pharmacophores_.ofType(type);
         points_[t].reserve(ofType.size());
         for (const ICPharm::PharmacophoreIndex p : ofType)
         {
@@ -27,11 +30,26 @@ PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conform
     }
 }
 
+PartnerFrame::PartnerFrame(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
+                           const ICPharm::PerceptionRules& rules, std::span<const std::uint8_t> region)
+    : PartnerFrame(rules.model(sites, region, &conformation), conformation)
+{
+}
+
 PartnerFrame::~PartnerFrame() = default;
+
+const std::vector<PartnerFrame::Point>& PartnerFrame::points(PharmacophoreType type) const
+{
+    if (!pharmacophores_.located().has(type))
+        throw ICCore::Error(5080101, "ICInteract::PartnerFrame",
+                            "Points of " + std::string(ICPharm::typeName(type)) + " pharmacophores not computed");
+    return points_[slot(type)];
+}
 
 const NeighborSearch& PartnerFrame::search(PharmacophoreType type) const
 {
     const std::size_t t = slot(type);
+    points(type);
     std::call_once(built_[t], [&]() {
         search_[t] = std::make_unique<NeighborSearch>();
         search_[t]->build(points_[t]);

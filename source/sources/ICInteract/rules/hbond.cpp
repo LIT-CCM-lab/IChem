@@ -25,6 +25,14 @@ constexpr Pairing WEAK[] = {
 
 }
 
+ICPharm::PharmacophoreNeeds HBondRule::needs() const
+{
+    ICPharm::PharmacophoreNeeds needs;
+    for (const Pairing& pairing : weak_ ? std::span<const Pairing>(WEAK) : std::span<const Pairing>(STRONG))
+        needs.add(pairing.donor).add(pairing.acceptor);
+    return needs;
+}
+
 void HBondRule::detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const
 {
     const InteractionKind kind = weak_ ? InteractionKind::WEAK_HBOND : InteractionKind::HBOND;

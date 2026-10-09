@@ -35,6 +35,14 @@ public:
     using Point = std::array<double, 3>;
 
     /**
+     * @param model Pharmacophores of the molecule (PerceptionRules::model), valid for this conformation
+     * @param needs Types whose points and directions are computed (DetectionPipeline::needs)
+     */
+    PartnerFrame(std::shared_ptr<const ICPharm::PharmacophoreModel> model, const ICCore::Conformation& conformation,
+                 const ICPharm::PharmacophoreNeeds& needs = ICPharm::PharmacophoreNeeds::all());
+
+    /**
+     * @brief Frame perceiving the pharmacophores of the conformation, every type located
      * @param region Non-zero for the atoms allowed as pharmacophore anchors
      *        (see selectInterface); empty: every atom
      */
@@ -50,8 +58,8 @@ public:
     const ICCore::Conformation&      conformation()   const { return *conformation_; }
     const ICPharm::PharmacophoreSet& pharmacophores() const { return pharmacophores_; }
 
-    /** @brief Points of the pharmacophores of a type, in PharmacophoreSet::ofType order */
-    const std::vector<Point>& points(PharmacophoreType type) const { return points_[slot(type)]; }
+    /** @brief Points of the pharmacophores of a located type, in PharmacophoreSet::ofType order */
+    const std::vector<Point>& points(PharmacophoreType type) const;
 
     /** @brief KD-tree on points(type) */
     const ICCore::NeighborSearch& search(PharmacophoreType type) const;

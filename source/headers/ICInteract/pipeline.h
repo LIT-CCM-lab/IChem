@@ -37,12 +37,16 @@ public:
      */
     double interfaceCutoff() const;
 
+    /** @brief Pharmacophore types whose coordinates the rules and filters read (frames given to detect()) */
+    const ICPharm::PharmacophoreNeeds& needs() const { return needs_; }
+
     InteractionTable detect(const PartnerFrame& a, const PartnerFrame& b) const;
 
 private:
     DetectionSettings                               settings_;
     std::vector<std::unique_ptr<InteractionRule>>   rules_;
     std::vector<std::unique_ptr<InteractionFilter>> filters_;
+    ICPharm::PharmacophoreNeeds                     needs_;
 };
 
 }

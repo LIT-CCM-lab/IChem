@@ -36,11 +36,15 @@ struct ReceptorEntity {
     std::unique_ptr<ICCore::SiteIndex> sites;
     // Position in the common layout of each topology residue (NO_POSITION if none)
     std::vector<std::size_t>           layoutPosition;
+    // Pharmacophores of the topology (IFPCalculator::prepare); none when they
+    // depend on the coordinates (--newH): made for each conformation
+    std::shared_ptr<const ICPharm::PharmacophoreModel> model;
 };
 
 struct LigandEntity {
     std::size_t                        entity = 0;
     std::unique_ptr<ICCore::SiteIndex> sites;
+    std::shared_ptr<const ICPharm::PharmacophoreModel> model;  // IFPCalculator::prepare
 };
 
 // IFP residues of all receptors: same bit layout for every file of a run
@@ -131,14 +135,24 @@ public:
 
     const IFPOptions& options() const { return options_; }
 
+    /** @brief Pharmacophores of the entity's topology, once for all its conformations */
+    void prepare(ReceptorEntity& receptor) const;
+    void prepare(LigandEntity& ligand) const;
+
+    /** @brief Pharmacophores of a ligand topology */
+    std::shared_ptr<const ICPharm::PharmacophoreModel> ligandModel(const ICCore::SiteIndex& sites) const;
+
     /** @brief Receptor conformation prepared once for all the ligand conformations it meets */
-    std::unique_ptr<ICInteract::PartnerFrame> receptorFrame(const ICCore::SiteIndex& sites,
+    std::unique_ptr<ICInteract::PartnerFrame> receptorFrame(const ReceptorEntity& receptor,
                                                             const ICCore::Conformation& conformation) const;
 
-    /** @brief Interactions of the profile, and the fingerprint over the layout */
+    /**
+     * @brief Interactions of the profile, and the fingerprint over the layout
+     * @param ligandModel Pharmacophores of the ligand topology (ligandModel, prepare)
+     */
     IFPResult compute(const ReceptorEntity& receptor, const ICInteract::PartnerFrame& receptorFrame,
-                      const ICCore::SiteIndex& ligandSites, const ICCore::Conformation& ligandConformation,
-                      const Layout& layout) const;
+                      std::shared_ptr<const ICPharm::PharmacophoreModel> ligandModel,
+                      const ICCore::Conformation& ligandConformation, const Layout& layout) const;
 
 private:
     IFPOptions                    options_;

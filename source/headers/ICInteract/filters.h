@@ -21,6 +21,9 @@ class InteractionFilter
 public:
     virtual ~InteractionFilter() = default;
     virtual InteractionTable apply(const InteractionTable& input, const PartnerFrame& a, const PartnerFrame& b) const = 0;
+
+    /** @brief Pharmacophore types whose points and directions apply() reads (none by default) */
+    virtual ICPharm::PharmacophoreNeeds needs() const { return {}; }
 };
 
 /**
@@ -63,6 +66,10 @@ class HydrophobicClustering final : public InteractionFilter
 {
 public:
     InteractionTable apply(const InteractionTable& input, const PartnerFrame& a, const PartnerFrame& b) const override;
+    ICPharm::PharmacophoreNeeds needs() const override
+    {
+        return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::HYDROPHOBIC);
+    }
 };
 
 /** @brief Residue identifier as written by ICMole ("NAM1234-CH", padded) */

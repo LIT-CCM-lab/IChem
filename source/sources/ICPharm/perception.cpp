@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 
+#include "headers/ICCore/error.h"
 #include "headers/ICCore/neighbor_search.h"
 #include "headers/ICPharm/rules.h"
 
@@ -34,6 +35,17 @@ void Environment::neighbours(const Vec3& point, double radius, std::vector<AtomI
         atoms.push_back(atoms_[static_cast<std::size_t>(hit.protein_idx)]);
 }
 
+void PharmacophoreRule::locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,
+                               const ICCore::Conformation& conformation, PharmacophoreSet::Writer& out) const
+{
+    for (PharmacophoreIndex p = first; p < last; ++p)
+    {
+        out.setPoint(p, conformation.position(model.anchor(p)));
+        for (std::size_t k = 0; k < model.numDirections(p); ++k)
+            out.setDirectionEnd(p, k, conformation.position(model.directionAtom(p, k)));
+    }
+}
+
 PerceptionRules PerceptionRules::defaults(const PerceptionOptions& options)
 {
     PerceptionRules rules;
@@ -53,23 +65,44 @@ PerceptionRules PerceptionRules::defaults(const PerceptionOptions& options)
     return rules;
 }
 
-PerceptionRules& PerceptionRules::add(std::unique_ptr<PharmacophoreRule> rule)
+PerceptionRules& PerceptionRules::add(std::shared_ptr<const PharmacophoreRule> rule)
 {
     rules_.push_back(std::move(rule));
     return *this;
 }
 
+bool PerceptionRules::dependsOnCoordinates() const
+{
+    return std::any_of(rules_.begin(), rules_.end(), [](const auto& rule) { return rule->needsEnvironment(); });
+}
+
+std::shared_ptr<const PharmacophoreModel> PerceptionRules::model(const ICCore::SiteIndex& sites,
+                                                                 std::span<const std::uint8_t> region,
+                                                                 const ICCore::Conformation* conformation) const
+{
+    std::unique_ptr<Environment> environment;
+    if (dependsOnCoordinates())
+    {
+        if (conformation == nullptr)
+            throw ICCore::Error(5070101, "ICPharm::PerceptionRules::model",
+                                "The pharmacophore definitions look at the coordinates: a conformation is needed");
+        environment = std::make_unique<Environment>(sites, *conformation);
+    }
+
+    const PerceptionInput input{sites, region, conformation, environment.get()};
+    PharmacophoreModel::Builder builder(sites);
+    for (const auto& rule : rules_)
+    {
+        builder.startRule(rule);
+        rule->define(input, builder);
+    }
+    return std::make_shared<const PharmacophoreModel>(std::move(builder).build());
+}
+
 PharmacophoreSet PerceptionRules::perceive(const ICCore::SiteIndex& sites, const ICCore::Conformation& conformation,
                                            std::span<const std::uint8_t> region) const
 {
-    std::unique_ptr<Environment> environment;
-    if (std::any_of(rules_.begin(), rules_.end(), [](const auto& rule) { return rule->needsEnvironment(); }))
-        environment = std::make_unique<Environment>(sites, conformation);
-
-    const PerceptionInput input{sites, conformation, region, environment.get()};
-    PharmacophoreSet::Builder builder(sites.topology().numAtoms());
-    for (const auto& rule : rules_) rule->perceive(input, builder);
-    return std::move(builder).build();
+    return PharmacophoreSet(model(sites, region, &conformation), conformation);
 }
 
 }

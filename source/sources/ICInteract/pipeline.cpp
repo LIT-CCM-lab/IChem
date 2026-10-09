@@ -36,6 +36,9 @@ DetectionPipeline::DetectionPipeline(const DetectionSettings& settings) : settin
     if (settings.legacyHydrophobicSelection) filters_.push_back(std::make_unique<LegacyHydrophobicSelection>());
     if (settings.stackMerge != StackMerge::NONE) filters_.push_back(std::make_unique<StackingMerge>(settings.stackMerge));
     if (settings.clusterHydrophobic)         filters_.push_back(std::make_unique<HydrophobicClustering>());
+
+    for (const auto& rule : rules_)     needs_.add(rule->needs());
+    for (const auto& filter : filters_) needs_.add(filter->needs());
 }
 
 DetectionPipeline::~DetectionPipeline() = default;
