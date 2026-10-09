@@ -114,11 +114,6 @@ set(ICHEM_CORE_SOURCES
     source/sources/ICTools/atom_properties.cpp
     source/sources/ICTools/realign.cpp
     source/sources/ICTools/IFP.cpp
-    source/sources/ICTools/ifp_module.cpp
-    source/sources/ICTools/ifp_engine.cpp
-    source/sources/ICTools/ifp_ensemble.cpp
-    source/sources/ICTools/ifp_core.cpp
-    source/sources/ICTools/ifp_api.cpp
     source/sources/ICTools/BSAcalc.cpp
     source/sources/ICTools/grimcalc.cpp
     source/sources/ICTools/volcalc.cpp
@@ -149,6 +144,12 @@ set(ICHEM_CORE_SOURCES
 
     # Conversion of ICMole molecules to ICCore records (IChem 6 migration)
     source/sources/ICLegacyBridge/legacy_bridge.cpp
+
+    # IFP application: inputs, layout, calculator, ensemble mode, API (IChem 6)
+    source/sources/ICIFP/options.cpp
+    source/sources/ICIFP/calculator.cpp
+    source/sources/ICIFP/ensemble.cpp
+    source/sources/ICIFP/api.cpp
 
     # Native readers (IChem 6 migration)
     source/sources/ICIO/mol2_blocks.cpp

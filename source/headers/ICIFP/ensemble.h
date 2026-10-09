@@ -1,12 +1,12 @@
-#ifndef IFP_ENSEMBLE_HPP
-#define IFP_ENSEMBLE_HPP
+#ifndef ICIFP_ENSEMBLE_H
+#define ICIFP_ENSEMBLE_H
 
 #include <string>
 #include <vector>
 
-#include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICIFP/options.h"
 
-namespace IFPInternal {
+namespace ICIFP {
 
 // Inputs and output of the ensemble mode:
 // IChem [options] IFP -r receptor.mol2... -l ligand.mol2... [-o directory]
@@ -31,6 +31,6 @@ bool isEnsembleForm(const std::vector<std::string>& inputValues);
 //   IFP_R<r>_L<l>.bits : one "i <TAB> j <TAB> bitstring" line per pair
 void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options);
 
-} // namespace IFPInternal
+} // namespace ICIFP
 
-#endif // IFP_ENSEMBLE_HPP
+#endif // ICIFP_ENSEMBLE_H

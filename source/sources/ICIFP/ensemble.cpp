@@ -1,6 +1,6 @@
-#include "headers/ICTools/ifp_ensemble.hpp"
+#include "headers/ICIFP/ensemble.h"
 #include "headers/ICCore/error.h"
-#include "headers/ICTools/ifp_core.hpp"
+#include "headers/ICIFP/calculator.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,7 +24,7 @@
 using namespace std;
 using ICCore::Error;
 
-namespace IFPInternal {
+namespace ICIFP {
 
 namespace {
 
@@ -360,4 +360,4 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     }
 }
 
-} // namespace IFPInternal
+} // namespace ICIFP

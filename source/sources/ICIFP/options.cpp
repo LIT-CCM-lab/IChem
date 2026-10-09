@@ -1,4 +1,4 @@
-#include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICIFP/options.h"
 #include "headers/ICCore/error.h"
 
 #include <sstream>
@@ -9,7 +9,7 @@
 using namespace std;
 using ICCore::Error;
 
-namespace IFPInternal {
+namespace ICIFP {
 
 short bitsPerResidue(unsigned bitMask) {
     return (bitMask & OLD_LAYOUT_FLAG) != 0u ? 7 : 11;
@@ -18,22 +18,6 @@ short bitsPerResidue(unsigned bitMask) {
 bool bitActive(unsigned bitMask, int bit) {
     const unsigned interactionBits = bitMask & ~OLD_LAYOUT_FLAG;
     return bit >= 0 && bit < bitsPerResidue(bitMask) && (interactionBits & (1u << bit)) != 0u;
-}
-
-double tanimoto(const std::string& reference, const std::string& compared) {
-    if (reference.size() != compared.size()) {
-        throw Error(1140201, "Similarity::Tanimoto", "Reference and comparison fingerprint are not the same size");
-    }
-    double onlyReference = 0, onlyCompared = 0, both = 0;
-    for (std::size_t k = 0; k < reference.size(); ++k) {
-        const bool r = reference[k] != '0';
-        const bool c = compared[k] != '0';
-        if (r && !c) onlyReference += 1;
-        if (!r && c) onlyCompared += 1;
-        if (r && c)  both += 1;
-    }
-    if (onlyReference + onlyCompared + both == 0) return 0;
-    return both / (onlyReference + onlyCompared + both);
 }
 
 ICInteract::StackMerge parseStackMerge(const std::string& value) {
@@ -405,4 +389,4 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     return options;
 }
 
-} // namespace IFPInternal
+} // namespace ICIFP

@@ -1,17 +1,24 @@
-#ifndef IFP_ENGINE_HPP
-#define IFP_ENGINE_HPP
+#ifndef ICIFP_OPTIONS_H
+#define ICIFP_OPTIONS_H
 
+#include <map>
 #include <string>
 #include <vector>
 
 #include "headers/ICCore/perception.h"
 #include "headers/ICInteract/settings.h"
-#include "headers/ICTools/ifp_module.hpp"
 
-namespace IFPInternal {
+namespace ICIFP {
 
-// Reuse the same OptionMap as the CLI module
-using OptionMap = IFPModule::OptionMap;
+/**
+ * @file options.h
+ * @brief Options of the IFP: profile (interaction bits), residue selection,
+ * thresholds, filters, threads, aromaticity; parsed from the command-line
+ * words or built by the API.
+ */
+
+// Command-line options of the IFP: option -> values
+using OptionMap = std::map<std::string, std::vector<std::string>>;
 
 // Bit mask of the IFP options: bit k (0..10) for the interaction bit k of a
 // residue, and this flag for the "old" 7-bit layout (--old)
@@ -22,13 +29,6 @@ short bitsPerResidue(unsigned bitMask);
 
 /** @brief Bit of the profile, and within the layout */
 bool bitActive(unsigned bitMask, int bit);
-
-/**
- * @brief Tanimoto coefficient of two bitstrings ('0' / '1'): bits set in
- * both over bits set in either, 0 when none is set
- * @throw ICCore::Error 1140201 when the sizes differ
- */
-double tanimoto(const std::string& reference, const std::string& compared);
 
 /** @brief -mergeStack value: "center", "closest" or "noMerge" */
 ICInteract::StackMerge parseStackMerge(const std::string& value);
@@ -105,20 +105,9 @@ struct IFPOptions {
     InteractionOverrides overrides;
 };
 
-// One ligand IFP result
-struct IFPEntry {
-    std::string name;
-    std::string residues;  // IFP definition of the receptor
-    std::string bits;      // '0' / '1' characters
-};
-
 // Parse CLI options into IFPOptions
 IFPOptions parseIFPOptions(const OptionMap& optionsValues);
 
-// Fingerprints of every ligand record of a file against a receptor file
-// (Tanimoto forms and API; implemented in ifp_core.cpp)
-std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions&  options);
+} // namespace ICIFP
 
-} // namespace IFPInternal
-
-#endif // IFP_ENGINE_HPP
+#endif // ICIFP_OPTIONS_H

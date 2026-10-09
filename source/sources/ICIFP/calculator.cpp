@@ -1,4 +1,4 @@
-#include "headers/ICTools/ifp_core.hpp"
+#include "headers/ICIFP/calculator.h"
 #include "headers/ICCore/error.h"
 
 #include <cmath>
@@ -15,7 +15,7 @@
 using namespace std;
 using ICCore::Error;
 
-namespace IFPInternal {
+namespace ICIFP {
 
 namespace {
 
@@ -371,4 +371,20 @@ std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const
     return entries;
 }
 
-} // namespace IFPInternal
+double tanimoto(const std::string& reference, const std::string& compared) {
+    if (reference.size() != compared.size()) {
+        throw Error(1140201, "Similarity::Tanimoto", "Reference and comparison fingerprint are not the same size");
+    }
+    double onlyReference = 0, onlyCompared = 0, both = 0;
+    for (std::size_t k = 0; k < reference.size(); ++k) {
+        const bool r = reference[k] != '0';
+        const bool c = compared[k] != '0';
+        if (r && !c) onlyReference += 1;
+        if (!r && c) onlyCompared += 1;
+        if (r && c)  both += 1;
+    }
+    if (onlyReference + onlyCompared + both == 0) return 0;
+    return both / (onlyReference + onlyCompared + both);
+}
+
+} // namespace ICIFP

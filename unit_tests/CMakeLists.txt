@@ -73,9 +73,9 @@ add_test(
     COMMAND pharm_unit_tests
 )
 
-# ICTools/ifp_ensemble_test.cpp: IFP ensemble mode (-r / -l) on test/dataset files
+# ICIFP/ensemble_test.cpp: IFP ensemble mode (-r / -l) on test/dataset files
 add_executable(ifp_ensemble_tests
-    ICTools/ifp_ensemble_test.cpp
+    ICIFP/ensemble_test.cpp
 )
 
 target_link_libraries(ifp_ensemble_tests
@@ -89,7 +89,7 @@ target_compile_definitions(ifp_ensemble_tests
 )
 
 add_test(
-    NAME ICTools_ifp_ensemble
+    NAME ICIFP_ensemble
     COMMAND ifp_ensemble_tests
 )
 

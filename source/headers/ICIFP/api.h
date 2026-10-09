@@ -1,11 +1,11 @@
-#ifndef IFP_API_HPP
-#define IFP_API_HPP
+#ifndef ICIFP_API_H
+#define ICIFP_API_H
 
 #include <string>
 #include <vector>
 #include <optional>
 
-namespace IFPAPI {
+namespace ICIFP {
 
 // One interaction between protein and ligand
 struct InteractionRecord {
@@ -98,6 +98,6 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
 // 4) IChem IFP protein1 ligand1 protein2 ligand2 -> Tanimoto for two ensembles
 std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& protein1_file, const std::string& ligand1_file, const std::string& protein2_file, const std::string& ligand2_file, const IFPConfig& cfg = IFPConfig());
 
-} // namespace IFPAPI
+} // namespace ICIFP
 
-#endif // IFP_API_HPP
+#endif // ICIFP_API_H

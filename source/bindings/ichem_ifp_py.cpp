@@ -1,15 +1,15 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
-#include "headers/ICTools/ifp_api.hpp"
+#include "headers/ICIFP/api.h"
 
 namespace py=pybind11;
 
-using IFPAPI::IFPConfig;
-using IFPAPI::InteractionRecord;
-using IFPAPI::LigandInteractions;
-using IFPAPI::LigandFingerprint;
-using IFPAPI::TanimotoScore;
+using ICIFP::IFPConfig;
+using ICIFP::InteractionRecord;
+using ICIFP::LigandInteractions;
+using ICIFP::LigandFingerprint;
+using ICIFP::TanimotoScore;
 
 PYBIND11_MODULE(ichem_ifp,m)
 {
@@ -114,21 +114,21 @@ Python bindings for IChem IFP module:
 
     // Functions
     m.def("compute_ifp_interactions",
-          &IFPAPI::compute_ifp_interactions,
+          &ICIFP::compute_ifp_interactions,
           py::arg("protein_file"),
           py::arg("ligand_file"),
           py::arg("cfg")=IFPConfig{},
           "Compute all protein-ligand interactions for a protein and one/many ligands");
 
     m.def("compute_ifp_fingerprints",
-          &IFPAPI::compute_ifp_fingerprints,
+          &ICIFP::compute_ifp_fingerprints,
           py::arg("protein_file"),
           py::arg("ligand_file"),
           py::arg("cfg")=IFPConfig{},
           "Compute interaction fingerprints for a protein and one/many ligands");
 
     m.def("compute_ifp_tanimoto",
-          &IFPAPI::compute_ifp_tanimoto,
+          &ICIFP::compute_ifp_tanimoto,
           py::arg("protein_file"),
           py::arg("ligand_file"),
           py::arg("reference_file"),
@@ -136,7 +136,7 @@ Python bindings for IChem IFP module:
           "Compute Tanimoto similarities: ligands vs reference ligands (same protein)");
 
     m.def("compute_ifp_tanimoto_ensembles",
-          &IFPAPI::compute_ifp_tanimoto_ensembles,
+          &ICIFP::compute_ifp_tanimoto_ensembles,
           py::arg("protein1_file"),
           py::arg("ligand1_file"),
           py::arg("protein2_file"),

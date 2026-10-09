@@ -14,9 +14,9 @@
 
 #include "headers/ICMole/molecule.h"
 #include "headers/ICMole/residu.h"
-#include "headers/ICTools/ifp_ensemble.hpp"
+#include "headers/ICIFP/ensemble.h"
 
-using namespace IFPInternal;
+using namespace ICIFP;
 namespace fs = std::filesystem;
 
 namespace

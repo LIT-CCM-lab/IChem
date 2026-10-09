@@ -141,6 +141,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - New `ICIO` module: native MOL2 reader (`Mol2Source`, `readMol2Receptor`)
   reproducing ICMole's parser; `mol2_parity_tests --full` compares it on the
   1271 MOL2 files of `test/`.
+- New module `ICIFP` (namespace `ICIFP`): the IFP application (options,
+  input reading, layout, calculator, ensemble mode, Tanimoto, Python API),
+  moved out of ICTools, where only the `IFP` command front-end remains
+  (`IFP.cpp`). It includes no legacy header: native bitstrings and Tanimoto
+  (`ICMole::Fingerprint` and `Similarity` are no longer used), the ring
+  aromaticity model as an option instead of the global ICMole setting, and
+  the PDB fallback through ICLegacyBridge (`readLegacyReceptor`,
+  `openLegacyLigands`). The Python module depends on ICIFP only.
 - The version is written in one place, `CMakeLists.txt` (`project` VERSION
   and `ICHEM_RELEASE_DATE`); `headers/ICCore/version.h` is generated from it
   (it was also written in `switch.h`).

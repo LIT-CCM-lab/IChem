@@ -1,7 +1,7 @@
-#include "headers/ICTools/ifp_api.hpp"
+#include "headers/ICIFP/api.h"
 #include "headers/ICCore/error.h"
-#include "headers/ICTools/ifp_core.hpp"
-#include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICIFP/calculator.h"
+#include "headers/ICIFP/options.h"
 
 #include <stdexcept> // std::runtime_error
 #include <sstream>
@@ -11,12 +11,12 @@
 using namespace std;
 using ICCore::Error;
 
+namespace ICIFP {
+
 namespace {
 
 // Convert IFPConfig -> IFPOptions (via the same parser used by the CLI)
-IFPInternal::IFPOptions makeIFPOptionsFromConfig(const IFPAPI::IFPConfig& cfg) {
-    using namespace IFPInternal;
-
+IFPOptions makeIFPOptionsFromConfig(const IFPConfig& cfg) {
     OptionMap optMap;
 
     // One at the time
@@ -137,15 +137,15 @@ static std::string residueIdentifier(const ICCore::Topology& topology, ICCore::R
 // Interactions of one ligand as API records. A ring (or merged ring system)
 // side is named DuAr with id -1, as the legacy ring centres were; its residue
 // is the one of its first atom.
-static IFPAPI::LigandInteractions buildLigandInteractions(const IFPInternal::LigandIFP& ligand,
+static LigandInteractions buildLigandInteractions(const LigandIFP& ligand,
                                                           const ICCore::Topology& receptor) {
-    IFPAPI::LigandInteractions out;
+    LigandInteractions out;
     out.ligand_name = ligand.name;
     out.interactions.reserve(ligand.result.rows.size());
 
     const ICCore::Topology& ligandTop = *ligand.topology;
-    for (const IFPInternal::IFPRow& row : ligand.result.rows) {
-        IFPAPI::InteractionRecord rec;
+    for (const IFPRow& row : ligand.result.rows) {
+        InteractionRecord rec;
         rec.type_interaction = interactionTypeToString(row.bit);
         rec.distance = row.distance;
         rec.angle = std::isnan(row.angle) ? std::nullopt : std::optional<double>(row.angle * 180.0 / M_PI);
@@ -169,13 +169,11 @@ static IFPAPI::LigandInteractions buildLigandInteractions(const IFPInternal::Lig
 }
 
 // Interactions of every ligand record of a file
-static std::vector<IFPAPI::LigandInteractions> computeInteractionsForLigandFile(const std::string& proteinFile, const std::string& ligandFile, const IFPInternal::IFPOptions& options) {
-
-    using namespace IFPInternal;
+static std::vector<LigandInteractions> computeInteractionsForLigandFile(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions& options) {
 
     const ReceptorFile receptor(proteinFile, options);
 
-    std::vector<IFPAPI::LigandInteractions> results;
+    std::vector<LigandInteractions> results;
     for (const LigandIFP& ligand : receptor.fingerprints(ligandFile))
         results.push_back(buildLigandInteractions(ligand, receptor.topology()));
 
@@ -186,13 +184,13 @@ static std::vector<IFPAPI::LigandInteractions> computeInteractionsForLigandFile(
 }
 
 // For fingerprints: reuse computeIFPsFromFiles
-static std::vector<IFPAPI::LigandFingerprint> buildLigandFingerprints(const std::vector<IFPInternal::IFPEntry>& entries) {
+static std::vector<LigandFingerprint> buildLigandFingerprints(const std::vector<IFPEntry>& entries) {
     
-    std::vector<IFPAPI::LigandFingerprint> out;
+    std::vector<LigandFingerprint> out;
     out.reserve(entries.size());
 
     for (const auto& entry : entries) {
-        IFPAPI::LigandFingerprint ligandFingerprint;
+        LigandFingerprint ligandFingerprint;
         ligandFingerprint.ligand_name = entry.name;
         ligandFingerprint.residues = entry.residues;
         ligandFingerprint.bitstring = entry.bits;
@@ -204,8 +202,6 @@ static std::vector<IFPAPI::LigandFingerprint> buildLigandFingerprints(const std:
 
 } // anonymous namespace
 
-namespace IFPAPI {
-
 std::vector<LigandInteractions> compute_ifp_interactions(const std::string& protein_file, const std::string& ligand_file, const IFPConfig& cfg) {
     
     try {
@@ -213,7 +209,7 @@ std::vector<LigandInteractions> compute_ifp_interactions(const std::string& prot
         return computeInteractionsForLigandFile(protein_file, ligand_file, options);
     }
     catch (Error& e) {
-        e.addTrace("IFPAPI::compute_ifp_interactions");
+        e.addTrace("compute_ifp_interactions");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
         throw std::runtime_error(oss.str());
@@ -222,8 +218,6 @@ std::vector<LigandInteractions> compute_ifp_interactions(const std::string& prot
 
 std::vector<LigandFingerprint> compute_ifp_fingerprints(const std::string& protein_file, const std::string& ligand_file, const IFPConfig& cfg) {
     
-    using namespace IFPInternal;
-
     try {
         auto options = makeIFPOptionsFromConfig(cfg);
 
@@ -231,7 +225,7 @@ std::vector<LigandFingerprint> compute_ifp_fingerprints(const std::string& prote
         return buildLigandFingerprints(entries);
     }
     catch (Error& e) {
-        e.addTrace("IFPAPI::compute_ifp_fingerprints");
+        e.addTrace("compute_ifp_fingerprints");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
         throw std::runtime_error(oss.str());
@@ -240,8 +234,6 @@ std::vector<LigandFingerprint> compute_ifp_fingerprints(const std::string& prote
 
 std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file, const std::string& ligand_file, const std::string& reference_file, const IFPConfig& cfg) {
     
-    using namespace IFPInternal;
-
     try {
         auto options = makeIFPOptionsFromConfig(cfg);
 
@@ -280,7 +272,7 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
         return scores;
     }
     catch (Error& e) {
-        e.addTrace("IFPAPI::compute_ifp_tanimoto");
+        e.addTrace("compute_ifp_tanimoto");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
         throw std::runtime_error(oss.str());
@@ -290,8 +282,6 @@ std::vector<TanimotoScore> compute_ifp_tanimoto(const std::string& protein_file,
 
 std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& protein1_file, const std::string& ligand1_file, const std::string& protein2_file, const std::string& ligand2_file, const IFPConfig& cfg) {
     
-    using namespace IFPInternal;
-
     try {
         auto options = makeIFPOptionsFromConfig(cfg);
 
@@ -336,7 +326,7 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
         return scores;
     }
     catch (Error& e) {
-        e.addTrace("IFPAPI::compute_ifp_tanimoto_ensembles");
+        e.addTrace("compute_ifp_tanimoto_ensembles");
         std::ostringstream oss;
         oss << "IChem::IFP error " << e.getCode() << " - " << e.getData();
         throw std::runtime_error(oss.str());
@@ -344,4 +334,4 @@ std::vector<TanimotoScore> compute_ifp_tanimoto_ensembles(const std::string& pro
 }
 
 
-} // namespace IFPAPI
+} // namespace ICIFP

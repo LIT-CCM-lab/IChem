@@ -1,5 +1,5 @@
-#ifndef IFP_CORE_HPP
-#define IFP_CORE_HPP
+#ifndef ICIFP_CALCULATOR_H
+#define ICIFP_CALCULATOR_H
 
 #include <cstddef>
 #include <limits>
@@ -17,16 +17,16 @@
 #include "headers/ICCore/sources.h"
 #include "headers/ICInteract/pipeline.h"
 #include "headers/ICPharm/perception.h"
-#include "headers/ICTools/ifp_engine.hpp"
+#include "headers/ICIFP/options.h"
 
 /**
- * @file ifp_core.hpp
+ * @file calculator.h
  * @brief IFP computation shared by every IFP entry point: the ensemble mode
  * (-r / -l), the Tanimoto forms (protein ligand ligand_ref, 4 files) and the
  * Python API. Receptors and ligands are ICCore entities; interactions come
  * from the symmetric detection (ICInteract), seen from the receptor.
  */
-namespace IFPInternal {
+namespace ICIFP {
 
 inline constexpr std::size_t NO_POSITION = std::numeric_limits<std::size_t>::max();
 
@@ -180,6 +180,24 @@ private:
     std::unique_ptr<ICInteract::PartnerFrame> frame_;
 };
 
-} // namespace IFPInternal
+// One ligand IFP result
+struct IFPEntry {
+    std::string name;
+    std::string residues;  // IFP definition of the receptor
+    std::string bits;      // '0' / '1' characters
+};
 
-#endif // IFP_CORE_HPP
+// Fingerprints of every ligand record of a file against a receptor file
+// (Tanimoto forms and API)
+std::vector<IFPEntry> computeIFPsFromFiles(const std::string& proteinFile, const std::string& ligandFile, const IFPOptions&  options);
+
+/**
+ * @brief Tanimoto coefficient of two bitstrings ('0' / '1'): bits set in
+ * both over bits set in either, 0 when none is set
+ * @throw ICCore::Error 1140201 when the sizes differ
+ */
+double tanimoto(const std::string& reference, const std::string& compared);
+
+} // namespace ICIFP
+
+#endif // ICIFP_CALCULATOR_H
