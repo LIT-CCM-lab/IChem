@@ -15,7 +15,7 @@
 
 #include "headers/ICIO/mol2_conventions.h"
 #include "headers/ICIO/mol2_reader.h"
-#include "headers/ICMole/moleexcept.h"
+#include "headers/ICCore/error.h"
 
 using namespace ICIO;
 namespace fs = std::filesystem;
@@ -39,7 +39,7 @@ template <class F>
 long errorCode(F&& f)
 {
     try { f(); return 0; }
-    catch (ICMole::MoleExcept& e) { return e.getCode(); }
+    catch (ICCore::Error& e) { return e.getCode(); }
     catch (std::exception&)       { return -1; }
 }
 
@@ -48,7 +48,7 @@ template <class F>
 std::string errorMessage(F&& f)
 {
     try { f(); }
-    catch (ICMole::MoleExcept& e) { return e.getData(); }
+    catch (ICCore::Error& e) { return e.getData(); }
     return "";
 }
 

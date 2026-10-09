@@ -18,6 +18,10 @@
 
 Usage: uml.py --source <IChem>/source --xml <doxygen xml dir> --out <dir>
               [--dot <dot executable>] [--members]
+       uml.py --source <IChem>/source --check <build>/module_depends.txt
+The check mode (test module_layers) fails when a module includes headers of
+a module it does not declare (DEPENDS in CMakeLists.txt), or when the
+declared dependencies form a cycle.
 Only the Python standard library and Graphviz dot are needed.
 """
 
@@ -386,16 +390,49 @@ def write_index(out, modules):
           f"<h2>Classes per module</h2><ul>{items}</ul></body>\n")
 
 
+def check(source, depends_file):
+    """Includes between modules against the declared dependencies; 0 when they agree"""
+    declared = {}
+    with open(depends_file) as f:
+        for line in f:
+            if ":" in line:
+                name, depends = line.split(":", 1)
+                declared[name.strip()] = set(depends.split())
+    stats, edges = module_graph(source)
+
+    errors = [f"{m}: module without declared dependencies" for m in sorted(stats) if m not in declared]
+    for (a, b), n in sorted(edges.items()):
+        if a in declared and b not in declared[a]:
+            errors.append(f"{a} includes {n} header(s) of {b} but does not declare it")
+    declared_edges = {(a, b): 1 for a, depends in declared.items() for b in depends}
+    order = layer_order(set(declared) | {b for _, b in declared_edges}, declared_edges)
+    rank = {m: i for i, m in enumerate(order)}
+    errors += [f"declared dependency {a} -> {b} makes a cycle" for (a, b) in sorted(declared_edges)
+               if rank[b] < rank[a]]
+
+    for error in errors:
+        print("ERROR: " + error)
+    print(f"{len(stats)} modules, {sum(edges.values())} includes between modules: "
+          + ("layers respected" if not errors else f"{len(errors)} error(s)"))
+    return 1 if errors else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", required=True, help="the source/ directory of IChem")
-    parser.add_argument("--xml", required=True, help="doxygen XML output directory")
-    parser.add_argument("--out", required=True, help="output directory")
+    parser.add_argument("--xml", help="doxygen XML output directory")
+    parser.add_argument("--out", help="output directory")
+    parser.add_argument("--check", metavar="DEPENDS_FILE",
+                        help="check the includes against the declared module dependencies")
     parser.add_argument("--dot", default="dot", help="Graphviz dot executable")
     parser.add_argument("--members", action="store_true", help="show fields and public methods in the classes")
     args = parser.parse_args()
 
     source = os.path.abspath(args.source)
+    if args.check:
+        return check(source, args.check)
+    if not args.xml or not args.out:
+        parser.error("--xml and --out are required to draw the diagrams")
     os.makedirs(args.out, exist_ok=True)
     stats, edges = module_graph(source)
     classes = read_classes(args.xml, source)

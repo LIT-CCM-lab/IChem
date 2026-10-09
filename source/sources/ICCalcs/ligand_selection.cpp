@@ -438,16 +438,16 @@ void selectLigand(Complex& complex, const std::string& PDB_DIR, const ResiduList
                 if (isCof) ligand.setMoleType(MoleType::LIGAND);
                 VolSite volsite(complex,ligand);
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_INI",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_INI",volsite.grid.getAllBox(),false,true);
 #endif
                 const double proj=55;
                 volsite.proj(proj-20);
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_PROJ",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_PROJ",volsite.grid.getAllBox(),false,true);
 #endif
                 volsite.treatments();
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_TREAT",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_TREAT",volsite.grid.getAllBox(),false,true);
 #endif
                 volsite.clusterCAV(proj);
 #ifdef ICHEM_DEBUG
@@ -477,15 +477,15 @@ void selectLigand(Complex& complex, const std::string& PDB_DIR, const ResiduList
                 }
                 VolSite volFull(complex,1.5);
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_FINI",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_FINI",volsite.grid.getAllBox(),false,true);
 #endif
                 volFull.proj(proj-20);
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_FPROJ",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_FPROJ",volsite.grid.getAllBox(),false,true);
 #endif
                 volFull.treatments();
 #ifdef ICHEM_DEBUG
-                writeBoxesMOL2(osLigName.str()+"_FTREAT",volsite.grid.AllBoxes,false,true);
+                writeBoxesMOL2(osLigName.str()+"_FTREAT",volsite.grid.getAllBox(),false,true);
 #endif
                 volFull.clusterCAV(proj);
                 NCavAll=volFull.getNumCav();

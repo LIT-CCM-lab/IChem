@@ -25,6 +25,16 @@ of the default build, and is skipped when these tools are missing. It writes:
 
 `uml.py --members` adds the fields and public methods to the class boxes.
 
+## Module layers
+
+Each module is a static library of `CMakeLists.txt` (`ichem_module`), whose
+`DEPENDS` lists the modules whose headers it includes. The test
+`module_layers` (`ctest`, `uml.py --check`) fails when a module includes
+headers of a module it does not declare, or when the declared dependencies
+form a cycle: add the dependency to `DEPENDS` when it is wanted, or move the
+code to the right layer when it is not. Includes in `#ifdef ICHEM_DEBUG`
+blocks (debug builds only) are not checked.
+
 ## Modules
 
 The code is split into modules, one folder each in `source/headers` and
