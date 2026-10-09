@@ -1,13 +1,16 @@
 #include "headers/ICIFP/calculator.h"
 #include "headers/ICCore/error.h"
 
+#include <algorithm>
 #include <cmath>
+#include <exception>
 #include <iostream>
 #include <map>
 #include <optional>
 #include <tuple>
 
 #include "headers/ICCore/chem_tables.h"
+#include "headers/ICCore/parallel.h"
 #include "headers/ICIO/mol2_source.h"
 #include "headers/ICLegacyBridge/legacy_bridge.h"
 #include "headers/ICPerceive/pipeline.h"
@@ -109,18 +112,20 @@ ICCore::Record legacyReceptor(const std::string& path) {
 
 }
 
-InputReader::InputReader(ICCore::AromaticityModel aromaticity)
+InputReader::InputReader(ICCore::AromaticityModel aromaticity, unsigned threads)
     : diagnostics_(std::make_unique<StderrDiagnostics>()),
       dictionary_(ICPerceive::ResidueDictionary::fromInstallation()),
-      pipeline_(ICPerceive::mol2Pipeline(diagnostics_.get(), dictionary_)) {
+      threads_(threads) {
     options_.aromaticity = aromaticity;
 }
 
 InputReader::~InputReader() = default;
 
-ICCore::Record InputReader::receptor(const std::string& path) const {
+ICCore::Record InputReader::receptor(const std::string& path, ICCore::Diagnostics* diagnostics) const {
     if (!isMol2(path)) return legacyReceptor(path);
-    ICCore::Record record = ICIO::readMol2Receptor(path, pipeline_.get(), options_, diagnostics_.get());
+    if (diagnostics == nullptr) diagnostics = diagnostics_.get();
+    const std::shared_ptr<const ICCore::PerceptionPipeline> pipeline = ICPerceive::mol2Pipeline(diagnostics, dictionary_);
+    ICCore::Record record = ICIO::readMol2Receptor(path, pipeline.get(), options_, diagnostics);
     if (record.topology->numAtoms() == 0) {
         throw Error(9020102, "IChem::IFP", "No protein found in " + path);
     }
@@ -134,7 +139,7 @@ std::unique_ptr<ICCore::RecordSource> InputReader::ligands(const std::string& pa
     const ICIO::PipelineFactory factory = [dictionary](ICCore::Diagnostics* diagnostics) {
         return ICPerceive::mol2Pipeline(diagnostics, dictionary);
     };
-    return std::make_unique<ICIO::Mol2Source>(path, factory, options_, diagnostics_.get());
+    return std::make_unique<ICIO::Mol2Source>(path, factory, options_, diagnostics_.get(), threads_);
 }
 
 void loadReceptors(const InputReader& reader,
@@ -143,9 +148,36 @@ void loadReceptors(const InputReader& reader,
                    std::vector<ReceptorEntity>& receptors,
                    std::vector<ICCore::ConformationRef>& refs) {
 
-    for (const std::string& file : files) {
+    // MOL2 files read in parallel, kept with their warnings or error; the
+    // other formats (ICMole, which prints) one after the other
+    struct Loaded {
+        ICCore::Record      record;
+        ICCore::WarningList warnings;
+        std::exception_ptr  error;
+    };
+    const bool parallel = reader.threads() > 1 && files.size() > 1 && std::all_of(files.begin(), files.end(), isMol2);
+    std::vector<Loaded> loaded(parallel ? files.size() : 0);
+    ICCore::parallelFor(loaded.size(), reader.threads(), [&](std::size_t k) {
+        try {
+            loaded[k].record = reader.receptor(files[k], &loaded[k].warnings);
+        }
+        catch (...) {
+            loaded[k].error = std::current_exception();
+        }
+    });
+
+    for (std::size_t k = 0; k < files.size(); ++k) {
+        const std::string& file = files[k];
         // Every record of the file is part of the receptor
-        ICCore::Record record = reader.receptor(file);
+        ICCore::Record record;
+        if (parallel) {
+            loaded[k].warnings.giveTo(reader.diagnostics());
+            if (loaded[k].error) std::rethrow_exception(loaded[k].error);
+            record = std::move(loaded[k].record);
+        }
+        else {
+            record = reader.receptor(file);
+        }
         const std::shared_ptr<const ICCore::Topology> topology = record.topology;
         const ICCore::ConformationRef ref =
             registry.add(topology, std::move(record.conformation), ICCore::EntityRole::RECEPTOR);

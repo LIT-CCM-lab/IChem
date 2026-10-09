@@ -1,8 +1,12 @@
 #include "headers/ICPerceive/residue_classes.h"
 
+#include <array>
 #include <cstdlib>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <set>
+#include <string_view>
 #include <vector>
 
 #include "headers/ICCore/chem_tables.h"
@@ -17,22 +21,23 @@ namespace ICPerceive
 namespace
 {
 
-/** @brief Tokens separated by runs of tabs (ICMole tokenStr) */
-std::vector<std::string> tabTokens(const std::string& line)
+/** @brief Tokens separated by runs of tabs (ICMole tokenStr): the first ones in `out`, returns their number */
+std::size_t tabTokens(std::string_view line, std::array<std::string_view, 6>& out)
 {
-    std::vector<std::string> out;
-    std::string::size_type last = line.find_first_not_of('\t', 0);
-    std::string::size_type pos  = line.find_first_of('\t', last);
-    while (pos != std::string::npos || last != std::string::npos)
+    std::size_t count = 0;
+    std::string_view::size_type last = line.find_first_not_of('\t', 0);
+    std::string_view::size_type pos  = line.find_first_of('\t', last);
+    while (pos != std::string_view::npos || last != std::string_view::npos)
     {
-        out.push_back(line.substr(last, pos - last));
+        if (count < out.size()) out[count] = line.substr(last, pos - last);
+        ++count;
         last = line.find_first_not_of('\t', pos);
         pos  = line.find_first_of('\t', last);
     }
-    return out;
+    return count;
 }
 
-ResidueClass classOf(const std::string& type)
+ResidueClass classOf(std::string_view type)
 {
     if (type == "STD_AA")     return ResidueClass::STANDARD_AMINO_ACID;
     if (type == "MOD_AA")     return ResidueClass::MODIFIED_AMINO_ACID;
@@ -58,14 +63,15 @@ std::shared_ptr<const ResidueDictionary> ResidueDictionary::fromFile(const std::
 
     auto dictionary = std::make_shared<ResidueDictionary>();
     std::string line;
+    std::array<std::string_view, 6> t;
     while (std::getline(input, line))
     {
-        const std::vector<std::string> t = tabTokens(line);
-        if (t.size() != 5) continue;
+        if (tabTokens(line, t) != 5) continue;
         Entry entry;
-        entry.replacement  = t[2] == "/" ? "" : t[2];
+        entry.replacement  = t[2] == "/" ? std::string() : std::string(t[2]);
         entry.residueClass = classOf(t[4]);
-        dictionary->entries_.emplace(t[0], std::move(entry));
+        // The file is sorted by name: inserted at the end (the first entry of a name is kept)
+        dictionary->entries_.emplace_hint(dictionary->entries_.end(), std::string(t[0]), std::move(entry));
     }
     return dictionary;
 }
@@ -74,9 +80,18 @@ std::shared_ptr<const ResidueDictionary> ResidueDictionary::fromInstallation()
 {
     const char* lib = std::getenv("ICHEM_LIB");
     if (lib == nullptr) return nullptr;
+    const std::string path = std::string(lib) + "/datas/HETLIST";
+
+    // Read once per process (installation data)
+    static std::mutex mutex;
+    static std::map<std::string, std::shared_ptr<const ResidueDictionary>> loaded;
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (const auto it = loaded.find(path); it != loaded.end()) return it->second;
     try
     {
-        return fromFile(std::string(lib) + "/datas/HETLIST");
+        std::shared_ptr<const ResidueDictionary> dictionary = fromFile(path);
+        loaded.emplace(path, dictionary);
+        return dictionary;
     }
     catch (Error&)
     {

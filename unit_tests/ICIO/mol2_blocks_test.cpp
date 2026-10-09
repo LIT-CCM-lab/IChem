@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <fstream>
 #include <iostream>
 #include <random>
@@ -17,6 +18,7 @@
 
 #include "headers/ICIO/mol2_conventions.h"
 #include "headers/ICIO/mol2_reader.h"
+#include "headers/ICIO/mol2_source.h"
 #include "headers/ICCore/error.h"
 
 using namespace ICIO;
@@ -544,6 +546,143 @@ void testConventions()
 
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/////////////////////////////////// SOURCE /////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+
+/** @brief Every warning, in order */
+class AllWarnings final : public ICCore::Diagnostics
+{
+public:
+    void warning(std::string_view origin, const std::string& message) override
+    {
+        lines.push_back(std::string(origin) + ": " + message);
+    }
+    std::vector<std::string> lines;
+};
+
+/**
+ * @brief A perceiver reading the conformation: atom 0 flagged when its x is
+ * positive, a warning for each perception
+ */
+class SignProbe final : public ICCore::Perceiver
+{
+public:
+    explicit SignProbe(ICCore::Diagnostics* diagnostics) : diagnostics_(diagnostics) {}
+
+    std::string name() const override { return "sign probe"; }
+    ICCore::AnnotationSource source() const override { return ICCore::AnnotationSource::CONNECTIVITY; }
+
+    void perceive(const ICCore::Conformation* reference, const ICCore::PerceptionOptions&,
+                  ICCore::AnnotationWriter& out) const override
+    {
+        const bool positive = reference->position(0).x > 0;
+        out.setAtomFlag(0, ICCore::AtomFlag::AROMATIC, positive);
+        if (diagnostics_ != nullptr)
+            diagnostics_->warning("sign probe", (positive ? "positive " : "negative ") + out.topology().atomName(0));
+    }
+
+    bool sameResult(const ICCore::Topology& topology, const ICCore::Conformation& conformation,
+                    const ICCore::PerceptionOptions&) const override
+    {
+        return topology.atomFlags(0).has(ICCore::AtomFlag::AROMATIC) == (conformation.position(0).x > 0);
+    }
+
+private:
+    ICCore::Diagnostics* diagnostics_;
+};
+
+std::shared_ptr<const ICCore::PerceptionPipeline> signPipeline(ICCore::Diagnostics* diagnostics)
+{
+    auto pipeline = std::make_shared<ICCore::PerceptionPipeline>();
+    pipeline->add(std::make_shared<SignProbe>(diagnostics));
+    return pipeline;
+}
+
+struct SourceRun
+{
+    std::vector<std::string> records;       // name, index, x of atom 0, flag of atom 0
+    std::vector<std::string> warnings;
+    long                     error = 0;
+    std::size_t              shared = 0;    // records sharing the topology of the previous one
+};
+
+SourceRun readSource(const std::string& path, bool reuse, unsigned threads)
+{
+    SourceRun run;
+    AllWarnings warnings;
+    try
+    {
+        std::unique_ptr<Mol2Source> source;
+        if (reuse) source = std::make_unique<Mol2Source>(path, PipelineFactory(signPipeline), ICCore::PerceptionOptions{},
+                                                         &warnings, threads);
+        else       source = std::make_unique<Mol2Source>(path, signPipeline(&warnings), ICCore::PerceptionOptions{},
+                                                         &warnings);
+        ICCore::Record record;
+        std::shared_ptr<const ICCore::Topology> last;
+        while (source->next(record))
+        {
+            if (record.topology == last) ++run.shared;
+            last = record.topology;
+            const ICCore::ConformationInfo& info = record.conformation.info();
+            run.records.push_back(info.name + " " + std::to_string(info.record) + " "
+                                  + std::to_string(record.conformation.position(0).x) + " "
+                                  + std::to_string(record.topology->atomFlags(0).has(ICCore::AtomFlag::AROMATIC)));
+            record = ICCore::Record{};
+        }
+    }
+    catch (ICCore::Error& e)
+    {
+        run.error = e.getCode();
+    }
+    run.warnings = warnings.lines;
+    return run;
+}
+
+/**
+ * @brief Records shared or perceived, read by chunks on several threads: the
+ * records, annotations, warnings and errors of a reading that perceives
+ * every record, in the same order
+ */
+void testSource()
+{
+    Files files;
+    auto record = [](int k, double x, const std::string& atom, const std::string& type) {
+        return "@<TRIPOS>MOLECULE\npose" + std::to_string(k) + "\n 2 1 1\nSMALL\n@<TRIPOS>ATOM\n"
+             + "      1 " + atom + "  " + std::to_string(x) + "  0.0  0.0 " + type + "  1  LIG1  0.1\n"
+             + "      2 C2  1.5  0.0  0.0 C.3  1  LIG1  0.0\n"
+             + "@<TRIPOS>BOND\n     1     1     2    1\n"
+             + "@<TRIPOS>SUBSTRUCTURE\n     1 LIG1        1 RESIDUE 4 A LIG 0 ROOT\n";
+    };
+    std::string text, failing;
+    for (int k = 0; k < 2600; ++k)
+    {
+        const double x = (k / 7) % 3 == 0 ? -1.0 - k * 0.001 : 1.0 + k * 0.001;   // sign changes
+        const std::string atom = (k / 100) % 4 == 3 ? "N1" : "C1";                // structure changes
+        const std::string type = k % 997 == 5 ? "Q" + std::to_string(k) : "C.3";  // unknown types: warnings
+        const std::string r = k == 1800 ? record(k, x, atom, type).replace(record(k, x, atom, type).find(" 2 1 1"), 6, " 5 1 1")
+                                        : record(k, x, atom, type);
+        if (k % 500 == 250) text += "@<TRIPOS>MOLECULE\nempty" + std::to_string(k) + "\n 0 0\nSMALL\n@<TRIPOS>ATOM\n";
+        text += record(k, x, atom, type);
+        failing += r;
+    }
+    for (const std::string& content : {text, failing})
+    {
+        const std::string path = files.write("source.mol2", content);
+        const SourceRun reference = readSource(path, false, 1);
+        CHECK(!reference.records.empty());
+        for (const unsigned threads : {1u, 3u, 16u})
+        {
+            const SourceRun run = readSource(path, true, threads);
+            CHECK(run.records == reference.records);
+            CHECK(run.warnings == reference.warnings);
+            CHECK(run.error == reference.error);
+            CHECK(run.shared > run.records.size() / 2);
+        }
+    }
+    CHECK(readSource(files.write("failing.mol2", failing), false, 1).error == 2020601);
+}
+
 int main()
 {
     testNumbers();
@@ -555,6 +694,7 @@ int main()
     testReader();
     testFormat();
     testConventions();
+    testSource();
 
     if (failures != 0)
     {

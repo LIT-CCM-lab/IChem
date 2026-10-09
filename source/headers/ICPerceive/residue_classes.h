@@ -33,7 +33,7 @@ public:
     /** @throw ICCore::Error 1100102 when the file cannot be read */
     static std::shared_ptr<const ResidueDictionary> fromFile(const std::string& path);
 
-    /** @brief $ICHEM_LIB/datas/HETLIST, nullptr when ICHEM_LIB is not set or the file cannot be read */
+    /** @brief $ICHEM_LIB/datas/HETLIST (read once per process), nullptr when ICHEM_LIB is not set or the file cannot be read */
     static std::shared_ptr<const ResidueDictionary> fromInstallation();
 
     const Entry* find(const std::string& name) const;

@@ -71,26 +71,37 @@ private:
  */
 class InputReader {
 public:
-    explicit InputReader(ICCore::AromaticityModel aromaticity);
+    /** @param threads Threads reading the records of a ligand file (ICIO::Mol2Source) */
+    explicit InputReader(ICCore::AromaticityModel aromaticity, unsigned threads = 1);
     ~InputReader();
 
     /**
      * @brief Every record of a receptor file as one record
+     * @param diagnostics Where its warnings go (nullptr: the reader's, on stderr)
      * @throw MoleExcept 9020102 when the file has no atom
      */
-    ICCore::Record receptor(const std::string& path) const;
+    ICCore::Record receptor(const std::string& path, ICCore::Diagnostics* diagnostics = nullptr) const;
 
     /** @brief The records of a ligand file, one conformation each */
     std::unique_ptr<ICCore::RecordSource> ligands(const std::string& path) const;
 
+    /** @brief The warnings of the inputs, each one once on stderr */
+    ICCore::Diagnostics* diagnostics() const { return diagnostics_.get(); }
+
+    unsigned threads() const { return threads_; }
+
 private:
     std::unique_ptr<StderrDiagnostics>                     diagnostics_;
     std::shared_ptr<const ICPerceive::ResidueDictionary>   dictionary_;
-    std::shared_ptr<const ICCore::PerceptionPipeline>      pipeline_;
     ICCore::PerceptionOptions                              options_;
+    unsigned                                               threads_;
 };
 
-/** @brief Receptor files, one structure each, merged by topology into entities */
+/**
+ * @brief Receptor files, one structure each, merged by topology into
+ * entities. MOL2 files are read by several threads (InputReader::threads),
+ * then added in file order, with their warnings and errors.
+ */
 void loadReceptors(const InputReader& reader,
                    const std::vector<std::string>& files,
                    ICCore::EntityRegistry& registry,

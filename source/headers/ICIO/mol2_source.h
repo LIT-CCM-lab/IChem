@@ -7,6 +7,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "headers/ICCore/core_types.h"
@@ -60,9 +61,14 @@ public:
      * bonds: docked poses) shares its topology when perceiving it would give
      * the same annotations (PerceptionPipeline::validFor); the warnings of that
      * perception are given again.
+     *
+     * With several threads, records are read ahead by chunks: their blocks,
+     * conventions and perception are done in parallel, then they are given in
+     * file order, each with its warnings and errors at the place a reading on
+     * one thread gives them (same records, same diagnostics).
      */
     Mol2Source(const std::string& path, const PipelineFactory& factory, ICCore::PerceptionOptions options = {},
-               ICCore::Diagnostics* diagnostics = nullptr);
+               ICCore::Diagnostics* diagnostics = nullptr, unsigned threads = 1);
 
     ~Mol2Source() override;
 
@@ -70,18 +76,32 @@ public:
 
 private:
     class Recorder;
+    struct Pending;
+
+    /** @brief Next chunk of records, read ahead; false at the end of the file */
+    bool readChunk();
+
+    /** @brief Topology and conformation of a record; perception warnings kept with it */
+    void perceive(Pending& pending) const;
 
     Mol2Reader                                        reader_;
     std::string                                       path_;
     ICCore::Diagnostics*                              diagnostics_;
-    std::unique_ptr<Recorder>                         recorder_;  // perception warnings (topology reuse)
+    std::unique_ptr<Recorder>                         recorder_;  // perception warnings, made with a factory
     std::shared_ptr<const ICCore::PerceptionPipeline> pipeline_;
     ICCore::PerceptionOptions                         options_;
+    unsigned                                          threads_    = 1;
     std::size_t                                       numRecords_ = 0;
 
-    // Last perceived record, shared by the next records of the same structure
+    // Records read ahead (made with a factory)
+    std::vector<Pending>                              pending_;
+    std::size_t                                       position_ = 0;
+
+    // Last record given, whose topology the next records of its structure may share
     Mol2Molecule                                      previous_;
+    bool                                              hasPrevious_ = false;
     std::shared_ptr<const ICCore::Topology>           previousTopology_;
+    ICCore::WarningList                               previousPerception_;
 };
 
 /**

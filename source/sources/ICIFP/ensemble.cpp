@@ -1,22 +1,19 @@
 #include "headers/ICIFP/ensemble.h"
 #include "headers/ICCore/error.h"
+#include "headers/ICCore/parallel.h"
 #include "headers/ICIFP/calculator.h"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <atomic>
 #include <cmath>
 #include <cstdio>
-#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <map>
 #include <memory>
-#include <mutex>
-#include <thread>
 #include <unordered_map>
 
 #include "headers/ICCore/version.h"
@@ -164,35 +161,6 @@ void appendPair(ComplexOutput& output, std::size_t i, std::size_t j, PairResult&
     output.bits.append(pair).append(1, '\t').append(result.bits).append(1, '\n');
 }
 
-// body(k) for k in [0, n), on up to `threads` threads; the first exception is rethrown
-template <class Body>
-void parallelFor(std::size_t n, unsigned threads, Body&& body) {
-    if (threads <= 1 || n <= 1) {
-        for (std::size_t k = 0; k < n; ++k) body(k);
-        return;
-    }
-
-    std::atomic<std::size_t> next{0};
-    std::exception_ptr error;
-    std::mutex errorMutex;
-    auto worker = [&]() {
-        try {
-            for (std::size_t k = next.fetch_add(1); k < n; k = next.fetch_add(1)) body(k);
-        }
-        catch (...) {
-            std::lock_guard<std::mutex> lock(errorMutex);
-            if (!error) error = std::current_exception();
-            next = n;
-        }
-    };
-
-    std::vector<std::thread> pool;
-    const std::size_t numThreads = std::min<std::size_t>(threads, n);
-    for (std::size_t t = 0; t < numThreads; ++t) pool.emplace_back(worker);
-    for (std::thread& thread : pool) thread.join();
-    if (error) std::rethrow_exception(error);
-}
-
 std::string modeName(std::size_t numReceptors, std::size_t numLigands, Pairing pairing) {
     if (pairing == Pairing::PAIRED) return "paired";
     if (numReceptors == 1 && numLigands == 1) return "1v1";
@@ -312,7 +280,7 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
     std::vector<ICCore::ConformationRef> receptorRefs;
     std::vector<ICCore::ConformationRef> ligandRefs;
 
-    const InputReader reader(options.aromaticity);
+    const InputReader reader(options.aromaticity, ICCore::threadCount(options.threads));
     loadReceptors(reader, inputs.receptorFiles, registry, receptors, receptorRefs);
     loadLigands(reader, inputs.ligandFiles, registry, ligands, ligandRefs);
 
@@ -369,14 +337,13 @@ void runEnsembleIFP(const EnsembleInputs& inputs, const IFPOptions& options) {
 
     // Pairs computed in parallel by chunks, appended in output order: the
     // output does not depend on the number of threads
-    const unsigned threads = options.threads == 0 ? std::max(1u, std::thread::hardware_concurrency())
-                                                  : options.threads;
+    const unsigned threads = ICCore::threadCount(options.threads);
     constexpr std::size_t CHUNK = 1024;
     std::vector<PairResult> results;
     for (std::size_t first = 0; first < tasks.size(); first += CHUNK) {
         const std::size_t count = std::min(CHUNK, tasks.size() - first);
         results.assign(count, PairResult{});
-        parallelFor(count, threads, [&](std::size_t k) {
+        ICCore::parallelFor(count, threads, [&](std::size_t k) {
             const PairTask& task = tasks[first + k];
             const ReceptorEntity& receptor = receptors[task.r];
             const LigandEntity& ligand = ligands[task.l];
