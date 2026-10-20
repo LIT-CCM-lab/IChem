@@ -12,7 +12,8 @@ using ICCore::Error;
 namespace ICIFP {
 
 short bitsPerResidue(unsigned bitMask) {
-    return (bitMask & OLD_LAYOUT_FLAG) != 0u ? 7 : 11;
+    if ((bitMask & OLD_LAYOUT_FLAG) != 0u) return 7;
+    return (bitMask & HALOGEN_BITS) != 0u ? 13 : 11;
 }
 
 bool bitActive(unsigned bitMask, int bit) {
@@ -106,6 +107,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         WeakH,
         PiCat,
         Metal,
+        XBond,
         Old
     };
 
@@ -113,7 +115,7 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
 
     auto selectProfile = [&](Profile p, const std::string& name) {
         if (profile != Profile::None) {
-            throw Error(9020101, "IChem::IFP", "Options --all, --weakh, --picat, --metal, --basic and --old are mutually exclusive");
+            throw Error(9020101, "IChem::IFP", "Options --all, --weakh, --picat, --metal, --xbond, --basic and --old are mutually exclusive");
         }
         profile = p;
         options.profileName = name.substr(2);
@@ -185,6 +187,9 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         else if (key == "--metal") {
             selectProfile(Profile::Metal, key);
         }
+        else if (key == "--xbond") {
+            selectProfile(Profile::XBond, key);
+        }
         else if (key == "--basic") {
             selectProfile(Profile::Basic, key);
         }
@@ -221,6 +226,14 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             options.overrides.has_D_WHb = true;
             options.overrides.D_WHb = parseIFPNumeric(value, key);
         }
+        else if (key == "-D_Xb") {
+            options.overrides.has_D_Xb = true;
+            options.overrides.D_Xb = parseIFPNumeric(value, key);
+        }
+        else if (key == "-D_Xpi") {
+            options.overrides.has_D_Xpi = true;
+            options.overrides.D_Xpi = parseIFPNumeric(value, key);
+        }
 
         // Min distances
         else if (key == "-d_Hb") {
@@ -250,6 +263,14 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
         else if (key == "-d_WHb") {
             options.overrides.has_d_WHb = true;
             options.overrides.d_WHb = parseIFPNumeric(value, key);
+        }
+        else if (key == "-d_Xb") {
+            options.overrides.has_d_Xb = true;
+            options.overrides.d_Xb = parseIFPNumeric(value, key);
+        }
+        else if (key == "-d_Xpi") {
+            options.overrides.has_d_Xpi = true;
+            options.overrides.d_Xpi = parseIFPNumeric(value, key);
         }
 
         // Angles
@@ -285,13 +306,29 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             options.overrides.has_at_Pic = true;
             options.overrides.at_Pic = parseIFPNumeric(value, key);
         }
+        else if (key == "-a_Xd") {
+            options.overrides.has_a_Xd = true;
+            options.overrides.a_Xd = parseIFPNumeric(value, key);
+        }
+        else if (key == "-at_Xd") {
+            options.overrides.has_at_Xd = true;
+            options.overrides.at_Xd = parseIFPNumeric(value, key);
+        }
+        else if (key == "-a_Xa") {
+            options.overrides.has_a_Xa = true;
+            options.overrides.a_Xa = parseIFPNumeric(value, key);
+        }
+        else if (key == "-at_Xa") {
+            options.overrides.has_at_Xa = true;
+            options.overrides.at_Xa = parseIFPNumeric(value, key);
+        }
 
         // Unknown
         else {
             std::ostringstream oss;
             oss << "Unknown IFP option: " << key
                 << ". Allowed options include: "
-                << "--all, --basic, --weakh, --picat, --metal, --old, "
+                << "--all, --basic, --weakh, --picat, --metal, --xbond, --old, "
                 << "--solvent, --cofactor, --newH, --raw, -mergeStack, -multi, -threads, "
                 << "-name, -D_*, -d_*, -a_*, -at_*";
             throw Error(9020101, "IChem::IFP", oss.str());
@@ -310,6 +347,8 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     constexpr unsigned BIT_METAL   = 1u << 8;
     constexpr unsigned BIT_WH_P    = 1u << 9;
     constexpr unsigned BIT_WH_L    = 1u << 10;
+    constexpr unsigned BIT_XB      = 1u << 11;
+    constexpr unsigned BIT_XPI     = 1u << 12;
 
     constexpr unsigned MASK_BASE   = BIT_HYDRO | BIT_AR_FF | BIT_AR_EF
                                    | BIT_HB_P  | BIT_HB_L
@@ -318,12 +357,14 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     constexpr unsigned MASK_WEAKH  = BIT_WH_P | BIT_WH_L;
     constexpr unsigned MASK_PIC    = BIT_PIC;
     constexpr unsigned MASK_METAL  = BIT_METAL;
-    constexpr unsigned MASK_ALL    = MASK_BASE | MASK_PIC | MASK_METAL | MASK_WEAKH;
+    constexpr unsigned MASK_XBOND  = BIT_XB | BIT_XPI;
+    constexpr unsigned MASK_ALL    = MASK_BASE | MASK_PIC | MASK_METAL | MASK_WEAKH | MASK_XBOND;
+    static_assert(MASK_XBOND == HALOGEN_BITS);
 
 
     switch (profile) {
         case Profile::None:
-            throw Error(9020101, "IChem::IFP", "You must specify one of --all, --basic, --weakh, --picat, --metal or --old");
+            throw Error(9020101, "IChem::IFP", "You must specify one of --all, --basic, --weakh, --picat, --metal, --xbond or --old");
         case Profile::Basic:
             options.bitMask = MASK_BASE;
             break;
@@ -338,6 +379,9 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
             break;
         case Profile::Metal:
             options.bitMask = MASK_METAL;
+            break;
+        case Profile::XBond:
+            options.bitMask = MASK_XBOND;
             break;
         case Profile::Old:
             options.bitMask = MASK_BASE | OLD_LAYOUT_FLAG;
@@ -385,6 +429,14 @@ IFPOptions parseIFPOptions(const OptionMap& optionsValues) {
     checkInterval(options.overrides.has_d_WHb,  options.overrides.d_WHb,
                   options.overrides.has_D_WHb,  options.overrides.D_WHb,
                   "Weak H-bond (-d_WHb / -D_WHb)");
+
+    checkInterval(options.overrides.has_d_Xb,  options.overrides.d_Xb,
+                  options.overrides.has_D_Xb,  options.overrides.D_Xb,
+                  "Halogen bond (-d_Xb / -D_Xb)");
+
+    checkInterval(options.overrides.has_d_Xpi, options.overrides.d_Xpi,
+                  options.overrides.has_D_Xpi, options.overrides.D_Xpi,
+                  "Halogen-pi (-d_Xpi / -D_Xpi)");
 
     return options;
 }

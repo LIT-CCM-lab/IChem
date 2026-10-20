@@ -47,6 +47,8 @@ ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
     if (o.has_D_Ar)  p.stacking.distance.max  = o.D_Ar;
     if (o.has_D_WHb) p.weakHBond.distance.max = o.D_WHb;
     if (o.has_D_Pic) p.piCation.distance.max  = o.D_Pic;
+    if (o.has_D_Xb)  p.halogenBond.distance.max   = o.D_Xb;
+    if (o.has_D_Xpi) p.halogenBond.piDistance.max = o.D_Xpi;
 
     if (o.has_d_Hb)  p.hbond.distance.min     = o.d_Hb;
     if (o.has_d_Hyd) p.hydrophobic.min        = o.d_Hyd;
@@ -55,6 +57,8 @@ ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
     if (o.has_d_Ar)  p.stacking.distance.min  = o.d_Ar;
     if (o.has_d_WHb) p.weakHBond.distance.min = o.d_WHb;
     if (o.has_d_Pic) p.piCation.distance.min  = o.d_Pic;
+    if (o.has_d_Xb)  p.halogenBond.distance.min   = o.d_Xb;
+    if (o.has_d_Xpi) p.halogenBond.piDistance.min = o.d_Xpi;
 
     constexpr double DEG = M_PI / 180.0;
     if (o.has_a_H)     p.hbond.angle             = o.a_H * DEG;
@@ -65,10 +69,14 @@ ICInteract::DetectionSettings detectionSettings(const IFPOptions& options) {
     if (o.has_at_ArEF) p.stacking.edgeTolerance  = o.at_ArEF * DEG;
     if (o.has_a_Pic)   p.piCation.angle          = o.a_Pic * DEG;
     if (o.has_at_Pic)  p.piCation.angleTolerance = o.at_Pic * DEG;
+    if (o.has_a_Xd)    p.halogenBond.donorAngle        = o.a_Xd * DEG;
+    if (o.has_at_Xd)   p.halogenBond.donorTolerance    = o.at_Xd * DEG;
+    if (o.has_a_Xa)    p.halogenBond.acceptorAngle     = o.a_Xa * DEG;
+    if (o.has_at_Xa)   p.halogenBond.acceptorTolerance = o.at_Xa * DEG;
 
     // Only the kinds of the fingerprint profile
     settings.kinds = 0;
-    for (int bit = 0; bit < 11; ++bit)
+    for (int bit = 0; bit < bitsPerResidue(options.bitMask); ++bit)
         if (bitActive(options.bitMask, bit))
             settings.kinds |= 1u << static_cast<unsigned>(ICInteract::legacyBitKind(bit));
 

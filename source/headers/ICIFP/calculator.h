@@ -51,7 +51,7 @@ struct LigandEntity {
 
 // IFP residues of all receptors: same bit layout for every file of a run
 struct Layout {
-    short       bitsPerResidue = 11;
+    short       bitsPerResidue = 11;  // bitsPerResidue(IFPOptions::bitMask)
     std::size_t numResidues    = 0;
     std::string definition;
 };

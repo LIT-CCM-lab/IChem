@@ -108,15 +108,16 @@ std::span<const AtomIndex> siteAtoms(const InteractionTable& table, const SiteRe
                                      const ICPharm::PharmacophoreSet& pharmacophores);
 
 /**
- * @brief Bit of the legacy IFP (0..10) of an interaction, relative to a
- * reference partner (the receptor): 0 hydrophobic, 1 face/face, 2 edge/face,
- * 3/4 H-bond with the donor on the reference / other partner, 5/6 ionic with
- * the cation on the reference / other partner, 7 pi-cation, 8 metal, 9/10
- * weak H-bond (donor on the reference / other partner)
+ * @brief Bit of the IFP (0..12) of an interaction, relative to a reference
+ * partner (the receptor): 0 hydrophobic, 1 face/face, 2 edge/face, 3/4 H-bond
+ * with the donor on the reference / other partner, 5/6 ionic with the cation
+ * on the reference / other partner, 7 pi-cation, 8 metal, 9/10 weak H-bond
+ * (donor on the reference / other partner), 11 halogen bond, 12 halogen-pi
+ * (halogen on either partner). Bits 0..10 are those of the legacy IFP.
  */
 int legacyBit(InteractionKind kind, Side role, Side reference);
 
-/** @brief Kind of a legacy IFP bit (0..10) */
+/** @brief Kind of an IFP bit (0..12) */
 InteractionKind legacyBitKind(int bit);
 
 /** @brief Name of a legacy IFP bit in the listings ("HBond_PROT"...) */

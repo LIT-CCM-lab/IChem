@@ -121,8 +121,8 @@ int legacyBit(InteractionKind kind, Side role, Side reference)
     case InteractionKind::PI_CATION:       return 7;
     case InteractionKind::METAL:           return 8;
     case InteractionKind::WEAK_HBOND:      return onReference ? 9 : 10;
-    case InteractionKind::HALOGEN_BOND:
-    case InteractionKind::HALOGEN_PI:      return -1;
+    case InteractionKind::HALOGEN_BOND:    return 11;
+    case InteractionKind::HALOGEN_PI:      return 12;
     }
     return -1;
 }
@@ -140,6 +140,8 @@ InteractionKind legacyBitKind(int bit)
     case 6:  return InteractionKind::IONIC;
     case 7:  return InteractionKind::PI_CATION;
     case 8:  return InteractionKind::METAL;
+    case 11: return InteractionKind::HALOGEN_BOND;
+    case 12: return InteractionKind::HALOGEN_PI;
     default: return InteractionKind::WEAK_HBOND;
     }
 }
@@ -159,6 +161,8 @@ std::string_view legacyBitName(int bit)
     case 8:  return "Metal_Acceptor";
     case 9:  return "Weak_HBond_PROT";
     case 10: return "Weak_HBond_LIG";
+    case 11: return "Halogen_Bond";
+    case 12: return "Halogen_Pi";
     default: return "Unknown";
     }
 }

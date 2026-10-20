@@ -124,9 +124,9 @@ void testEnsemble(const fs::path& directory)
         if (listing[k] == "# values")          values = k;
     }
     CHECK(definition != 0 && interactions > definition && values > interactions);
-    // 11 bits per residue of the definition
+    // 13 bits per residue of the definition (--all: halogen bonds included)
     const std::string& residues = listing.at(definition + 1);
-    CHECK(static_cast<std::size_t>(std::count(residues.begin(), residues.end(), '|')) * 11
+    CHECK(static_cast<std::size_t>(std::count(residues.begin(), residues.end(), '|')) * 13
           == fingerprint[{1, 1}].size());
 
     const std::size_t numInteractions = values - interactions - 2;
@@ -150,6 +150,106 @@ void testEnsemble(const fs::path& directory)
     CHECK(thrown);
 }
 
+bool fails(const OptionMap& options)
+{
+    try { parseIFPOptions(options); }
+    catch (const ICMole::MoleExcept&) { return true; }
+    return false;
+}
+
+// Profiles: interaction bits and layout widths (13 bits with the halogen bonds)
+void testProfiles()
+{
+    auto profile = [](const char* name) { return parseIFPOptions({{name, {}}}); };
+    const IFPOptions all = profile("--all"), basic = profile("--basic"), xbond = profile("--xbond");
+    CHECK(bitsPerResidue(all.bitMask) == 13);
+    CHECK(bitsPerResidue(xbond.bitMask) == 13);
+    CHECK(bitsPerResidue(basic.bitMask) == 11);
+    for (const char* name : {"--weakh", "--picat", "--metal"}) CHECK(bitsPerResidue(profile(name).bitMask) == 11);
+    CHECK(bitsPerResidue(profile("--old").bitMask) == 7);
+    for (int bit = 0; bit < 13; ++bit)
+    {
+        CHECK(bitActive(all.bitMask, bit));
+        CHECK(bitActive(xbond.bitMask, bit) == (bit >= 11));
+        CHECK(bitActive(basic.bitMask, bit) == (bit < 7));
+    }
+    CHECK(xbond.profileName == "xbond");
+
+    const IFPOptions custom = parseIFPOptions({{"--xbond", {}}, {"-D_Xb", {"3.5"}}, {"-d_Xb", {"2.5"}},
+                                               {"-D_Xpi", {"4.5"}}, {"-d_Xpi", {"3.0"}}, {"-a_Xd", {"160"}},
+                                               {"-at_Xd", {"25"}}, {"-a_Xa", {"110"}}, {"-at_Xa", {"35"}}});
+    const InteractionOverrides& o = custom.overrides;
+    CHECK(o.has_D_Xb && o.D_Xb == 3.5 && o.has_d_Xb && o.d_Xb == 2.5);
+    CHECK(o.has_D_Xpi && o.D_Xpi == 4.5 && o.has_d_Xpi && o.d_Xpi == 3.0);
+    CHECK(o.has_a_Xd && o.a_Xd == 160 && o.has_at_Xd && o.at_Xd == 25);
+    CHECK(o.has_a_Xa && o.a_Xa == 110 && o.has_at_Xa && o.at_Xa == 35);
+
+    CHECK(fails({{"--all", {}}, {"--xbond", {}}}));
+    CHECK(fails({{"--xbond", {}}, {"-d_Xb", {"3.0"}}, {"-D_Xb", {"2.9"}}}));
+    CHECK(fails({{"--xbond", {}}, {"-d_Xpi", {"4.5"}}, {"-D_Xpi", {"4.0"}}}));
+    CHECK(fails({{"--xbond", {}}, {"-D_Xb", {"4.1234"}}}));
+}
+
+// Halogen bond of triclosan (CL15) to the Met98 backbone oxygen (fraglit 1P45_1_3)
+void testHalogenBond(const fs::path& directory)
+{
+    const std::string fraglit = std::string(ICHEM_SOURCE_DIR) + "/test/dataset/fraglit/";
+    EnsembleInputs inputs;
+    inputs.receptorFiles = {fraglit + "1P45_1_3_protein.mol2"};
+    inputs.ligandFiles   = {fraglit + "1P45_1_3_ligand.mol2"};
+
+    for (const char* name : {"--all", "--xbond", "--basic"})
+    {
+        const fs::path out = directory / ("halogen" + std::string(name));
+        fs::create_directories(out);
+        inputs.outputDir = out.string();
+        runEnsembleIFP(inputs, parseIFPOptions({{name, {}}}));
+
+        const auto listing = readLines(out / "IFP_R1_L1.txt");
+        const auto bits = readLines(out / "IFP_R1_L1.bits");
+        CHECK(bits.size() == 1);
+        if (bits.size() != 1) continue;
+        const std::string fingerprint = split(bits[0]).at(2);
+
+        std::size_t definition = 0;
+        std::vector<std::string> halogenRows;
+        for (std::size_t k = 0; k < listing.size(); ++k)
+        {
+            if (listing[k] == "# IFP definition") definition = k + 1;
+            const auto f = split(listing[k]);
+            if (f.size() == 8 && f[1].rfind("Halogen_", 0) == 0) halogenRows.push_back(listing[k]);
+        }
+        CHECK(definition != 0);
+        if (definition == 0) continue;
+
+        // Position of Met98 in the definition ("|A  M98")
+        std::vector<std::string> labels;
+        std::istringstream iss(listing[definition]);
+        for (std::string label; std::getline(iss, label, '|');)
+            if (!label.empty()) labels.push_back(label);
+        const auto met = std::find_if(labels.begin(), labels.end(), [](const std::string& l) {
+            return l.size() >= 4 && l.compare(l.size() - 4, 4, " M98") == 0;
+        });
+        CHECK(met != labels.end());
+        const std::size_t position = static_cast<std::size_t>(met - labels.begin());
+
+        const bool halogen = std::string(name) != "--basic";
+        const std::size_t width = halogen ? 13 : 11;
+        CHECK(fingerprint.size() == labels.size() * width);
+        if (!halogen)
+        {
+            CHECK(halogenRows.empty());
+            continue;
+        }
+        CHECK(halogenRows.size() == 1);
+        CHECK(halogenRows.size() == 1
+              && halogenRows[0].substr(halogenRows[0].find('\t') + 1) == "Halogen_Bond\tO\t1473\tMET 98-A\tCL15\t15\tTCL 400-A");
+        CHECK(fingerprint.at(position * width + 11) == '1');
+        // --xbond: the halogen bits only
+        if (std::string(name) == "--xbond") CHECK(std::count(fingerprint.begin(), fingerprint.end(), '1') == 1);
+    }
+}
+
 }
 
 int main()
@@ -171,6 +271,8 @@ int main()
         ICMole::Molecule::loadRules();
         testParseInputs();
         testEnsemble(directory);
+        testProfiles();
+        testHalogenBond(directory);
     }
     catch (ICMole::MoleExcept& e)
     {

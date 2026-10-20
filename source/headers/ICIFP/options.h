@@ -20,11 +20,17 @@ namespace ICIFP {
 // Command-line options of the IFP: option -> values
 using OptionMap = std::map<std::string, std::vector<std::string>>;
 
-// Bit mask of the IFP options: bit k (0..10) for the interaction bit k of a
+// Bit mask of the IFP options: bit k (0..12) for the interaction bit k of a
 // residue, and this flag for the "old" 7-bit layout (--old)
 inline constexpr unsigned OLD_LAYOUT_FLAG = 1u << 31;
 
-/** @brief Bits per residue of the layout: 7 ("old" layout) or 11 */
+// Interaction bits of the halogen bonds (11: N/O/S acceptor, 12: aromatic ring)
+inline constexpr unsigned HALOGEN_BITS = (1u << 11) | (1u << 12);
+
+/**
+ * @brief Bits per residue of the layout: 7 ("old" layout), 13 when the
+ * profile has the halogen bits, 11 otherwise
+ */
 short bitsPerResidue(unsigned bitMask);
 
 /** @brief Bit of the profile, and within the layout */
@@ -43,6 +49,8 @@ struct InteractionOverrides {
     bool has_D_Ar   = false; double D_Ar  = 0.0;
     bool has_D_Pic  = false; double D_Pic = 0.0;
     bool has_D_WHb  = false; double D_WHb = 0.0;
+    bool has_D_Xb   = false; double D_Xb  = 0.0;
+    bool has_D_Xpi  = false; double D_Xpi = 0.0;
 
     // Min distances
     bool has_d_Hb   = false; double d_Hb  = 0.0;
@@ -52,6 +60,8 @@ struct InteractionOverrides {
     bool has_d_Ar   = false; double d_Ar  = 0.0;
     bool has_d_Pic  = false; double d_Pic = 0.0;
     bool has_d_WHb  = false; double d_WHb = 0.0;
+    bool has_d_Xb   = false; double d_Xb  = 0.0;
+    bool has_d_Xpi  = false; double d_Xpi = 0.0;
 
     // Angles
     bool has_a_H    = false; double a_H    = 0.0;
@@ -62,6 +72,10 @@ struct InteractionOverrides {
     bool has_at_ArEF= false; double at_ArEF= 0.0;
     bool has_a_Pic  = false; double a_Pic  = 0.0;
     bool has_at_Pic = false; double at_Pic = 0.0;
+    bool has_a_Xd   = false; double a_Xd   = 0.0;  // halogen bond angle at the halogen
+    bool has_at_Xd  = false; double at_Xd  = 0.0;
+    bool has_a_Xa   = false; double a_Xa   = 0.0;  // halogen bond angle at the acceptor
+    bool has_at_Xa  = false; double at_Xa  = 0.0;
 };
 
 // Receptor x ligand conformation pairs of the ensemble mode (-multi)
@@ -90,7 +104,7 @@ struct IFPOptions {
     // Ring aromaticity of the native perception (--oldAro: BOND_COUNT)
     ICCore::AromaticityModel aromaticity = ICCore::AromaticityModel::SP2_PLANAR;
 
-    // 11 bit mask
+    // Interaction bits of the profile, and OLD_LAYOUT_FLAG
     unsigned bitMask = 0;
 
     // Redundant fused-ring stacking handling (-mergeStack), merged by default

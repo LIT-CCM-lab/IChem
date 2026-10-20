@@ -39,6 +39,7 @@ Python bindings for IChem IFP module:
         .def_readwrite("weakh",&IFPConfig::weakh, "Weak H-bonds only")
         .def_readwrite("picat",&IFPConfig::picat, "Pi-cation only")
         .def_readwrite("metal",&IFPConfig::metal, "Metal only")
+        .def_readwrite("xbond",&IFPConfig::xbond, "Halogen bonds only (13 bit layout)")
         .def_readwrite("old",&IFPConfig::old_layout, "Basic profile for old version, coded on 7 bits")
 
         // rules
@@ -57,6 +58,8 @@ Python bindings for IChem IFP module:
         .def_readwrite("D_Ar",&IFPConfig::D_Ar, "Max aromatic distance (Å)")
         .def_readwrite("D_Pic",&IFPConfig::D_Pic, "Max Pi-cation distance (Å)")
         .def_readwrite("D_WHb",&IFPConfig::D_WHb, "Max weak H-bond distance (Å)")
+        .def_readwrite("D_Xb",&IFPConfig::D_Xb, "Max halogen-acceptor distance (Å)")
+        .def_readwrite("D_Xpi",&IFPConfig::D_Xpi, "Max halogen-ring centroid distance (Å)")
 
         // min distances (Å)
         .def_readwrite("d_Hb",&IFPConfig::d_Hb,"Min H-bond distance (Å)")
@@ -66,6 +69,8 @@ Python bindings for IChem IFP module:
         .def_readwrite("d_Ar",&IFPConfig::d_Ar,"Min aromatic distance (Å)")
         .def_readwrite("d_Pic",&IFPConfig::d_Pic,"Min Pi-cation distance (Å)")
         .def_readwrite("d_WHb",&IFPConfig::d_WHb,"Min weak H-bond distance (Å)")
+        .def_readwrite("d_Xb",&IFPConfig::d_Xb,"Min halogen-acceptor distance (Å)")
+        .def_readwrite("d_Xpi",&IFPConfig::d_Xpi,"Min halogen-ring centroid distance (Å)")
 
         // angles (degrees)
         .def_readwrite("a_H",&IFPConfig::a_H,"H-bond angle cutoff (°)")
@@ -76,6 +81,10 @@ Python bindings for IChem IFP module:
         .def_readwrite("at_ArEF",&IFPConfig::at_ArEF,"Aromatic edge-face angle tolerance (°)")
         .def_readwrite("a_Pic",&IFPConfig::a_Pic,"Pi-cation angle cutoff (°)")
         .def_readwrite("at_Pic",&IFPConfig::at_Pic,"Pi-cation angle tolerance (°)")
+        .def_readwrite("a_Xd",&IFPConfig::a_Xd,"Halogen bond angle R-X...A at the halogen (°)")
+        .def_readwrite("at_Xd",&IFPConfig::at_Xd,"Halogen bond angle tolerance at the halogen (°)")
+        .def_readwrite("a_Xa",&IFPConfig::a_Xa,"Halogen bond angle X...A-Y at the acceptor (°)")
+        .def_readwrite("at_Xa",&IFPConfig::at_Xa,"Halogen bond angle tolerance at the acceptor (°)")
         ;
 
     // InteractionRecord

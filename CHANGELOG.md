@@ -30,8 +30,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selection (closest atom of each residue per ligand atom), hydrophobic
   merging and stacking merge (`-mergeStack` still applies when given); also
   `IFPConfig.raw` in the Python API.
+- Halogen bonds in the IFP: two interactions, one bit each whichever partner
+  holds the halogen (bits 11 and 12 of a 13-bit residue layout), computed by
+  `--all` and by the new `--xbond` profile (halogen bits only). Defaults from
+  PLIP (Auffinger et al. 2004):
+  - `Halogen_Bond`: Cl, Br or I bonded to one atom R (not F), and an N, O or S
+    acceptor A (an H-bond acceptor, or a sulfur with at most two neighbours):
+    X...A 2.3-4.0 A (`-d_Xb`, `-D_Xb`), angle R-X...A 165 +/- 30 degrees
+    (`-a_Xd`, `-at_Xd`), angle X...A-Y 120 +/- 30 degrees for every heavy
+    neighbour Y of A (`-a_Xa`, `-at_Xa`);
+  - `Halogen_Pi`: the same halogens and an aromatic ring centre, 2.3-4.0 A
+    (`-d_Xpi`, `-D_Xpi`), angle R-X...centre in the R-X...A window.
+  Python API: `IFPConfig.xbond` and the same thresholds; records
+  `HalogenBond` and `HalogenPi`. On the 374 test pairs (`--all`): 23 halogen
+  bonds in 21 complexes (19 to a backbone carbonyl oxygen); no halogen-pi
+  (the 7 halogen-ring contacts within 4 A are side-on, R-X...centre
+  100-128 degrees).
 
 ### Changed
+
+- `--all` fingerprints have 13 bits per residue (the two halogen bond bits
+  after the 11 others) and residue labels two characters wider; their
+  interactions and Tanimoto values change only where a halogen bond is found.
+  `--basic`, `--weakh`, `--picat`, `--metal` and `--old` outputs are unchanged.
 
 - IFP ensemble mode about 3 times faster with the same outputs (2 receptor
   structures x 1500 docked poses: 0.66 s -> 0.22 s on one thread, 0.18 s ->

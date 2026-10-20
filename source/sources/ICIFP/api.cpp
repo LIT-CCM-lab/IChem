@@ -35,6 +35,9 @@ IFPOptions makeIFPOptionsFromConfig(const IFPConfig& cfg) {
     if (cfg.metal) {
         optMap["--metal"] = {};
     }
+    if (cfg.xbond) {
+        optMap["--xbond"] = {};
+    }
     if (cfg.old_layout) {
         optMap["--old"] = {};
     }
@@ -76,6 +79,8 @@ IFPOptions makeIFPOptionsFromConfig(const IFPConfig& cfg) {
     setDoubleOpt("-D_Ar",  cfg.D_Ar);
     setDoubleOpt("-D_Pic", cfg.D_Pic);
     setDoubleOpt("-D_WHb", cfg.D_WHb);
+    setDoubleOpt("-D_Xb",  cfg.D_Xb);
+    setDoubleOpt("-D_Xpi", cfg.D_Xpi);
 
     // Distances min
     setDoubleOpt("-d_Hb",  cfg.d_Hb);
@@ -85,6 +90,8 @@ IFPOptions makeIFPOptionsFromConfig(const IFPConfig& cfg) {
     setDoubleOpt("-d_Ar",  cfg.d_Ar);
     setDoubleOpt("-d_Pic", cfg.d_Pic);
     setDoubleOpt("-d_WHb", cfg.d_WHb);
+    setDoubleOpt("-d_Xb",  cfg.d_Xb);
+    setDoubleOpt("-d_Xpi", cfg.d_Xpi);
 
     // Angles
     setDoubleOpt("-a_H",     cfg.a_H);
@@ -95,6 +102,10 @@ IFPOptions makeIFPOptionsFromConfig(const IFPConfig& cfg) {
     setDoubleOpt("-at_ArEF", cfg.at_ArEF);
     setDoubleOpt("-a_Pic",   cfg.a_Pic);
     setDoubleOpt("-at_Pic",  cfg.at_Pic);
+    setDoubleOpt("-a_Xd",    cfg.a_Xd);
+    setDoubleOpt("-at_Xd",   cfg.at_Xd);
+    setDoubleOpt("-a_Xa",    cfg.a_Xa);
+    setDoubleOpt("-at_Xa",   cfg.at_Xa);
 
     // We let the parser build IFPOptions and do all checks
     IFPOptions options = parseIFPOptions(optMap);
@@ -119,6 +130,8 @@ static std::string interactionTypeToString(int bit)
         case 8:  return "Metal";
         case 9:  return "WeakHBond_protein";
         case 10: return "WeakHBond_ligand";
+        case 11: return "HalogenBond";
+        case 12: return "HalogenPi";
         default: return "Unknown(" + std::to_string(bit) + ")";
     }
 }

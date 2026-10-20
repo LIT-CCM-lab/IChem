@@ -545,6 +545,43 @@ void testComplexes()
     }
 }
 
+/** @brief Halogen bonds of real complexes: found, swapped with the partners, same with reduced frames */
+void testHalogenComplexes()
+{
+    const std::string fraglit = std::string(ICHEM_SOURCE_DIR) + "/test/dataset/fraglit/";
+    const ICPharm::PerceptionRules rules = ICPharm::PerceptionRules::defaults();
+    const DetectionPipeline raw{DetectionSettings{}};
+
+    for (const char* entry : {"1P45_1_3", "4A30_1_3"})
+    {
+        const ICCore::Record receptor = readReceptor(fraglit + entry + "_protein.mol2");
+        const ICCore::SiteIndex recSites(*receptor.topology);
+        const PartnerFrame recFrame(recSites, receptor.conformation, rules);
+
+        ICLegacyBridge::LegacyFileSource source(fraglit + entry + "_ligand.mol2", MoleType::LIGAND);
+        ICCore::Record ligand;
+        CHECK(source.next(ligand));
+        const ICCore::SiteIndex ligSites(*ligand.topology);
+        const PartnerFrame ligFrame(ligSites, ligand.conformation, rules);
+
+        const InteractionTable table = raw.detect(recFrame, ligFrame);
+        const auto halogen = ofKind(table, InteractionKind::HALOGEN_BOND);
+        CHECK(!halogen.empty());
+        for (const Interaction& it : halogen) CHECK(it.role == Side::B);  // the ligand holds the halogen
+
+        auto direct  = signatures(table, recFrame, ligFrame, false);
+        auto swapped = signatures(raw.detect(ligFrame, recFrame), ligFrame, recFrame, true);
+        std::sort(direct.begin(), direct.end());
+        std::sort(swapped.begin(), swapped.end());
+        CHECK(direct == swapped);
+
+        const PartnerFrame recNeeded(rules.model(recSites), receptor.conformation, raw.needs());
+        const PartnerFrame ligNeeded(rules.model(ligSites), ligand.conformation, raw.needs());
+        CHECK(signatures(table, recFrame, ligFrame, false)
+              == signatures(raw.detect(recNeeded, ligNeeded), recNeeded, ligNeeded, false));
+    }
+}
+
 }
 
 int main()
@@ -564,6 +601,7 @@ int main()
         testHalogenPi();
         testNeeds();
         testComplexes();
+        testHalogenComplexes();
     }
     catch (ICMole::MoleExcept& e)
     {

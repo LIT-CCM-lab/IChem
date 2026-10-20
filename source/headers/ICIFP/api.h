@@ -57,6 +57,7 @@ struct IFPConfig {
     bool weakh = false;
     bool picat = false;
     bool metal = false;
+    bool xbond = false;      // halogen bonds only (13 bit layout, as all)
     bool old_layout = false; // 7 bit layout
 
     // Rules
@@ -76,14 +77,16 @@ struct IFPConfig {
     bool raw = false;
 
     // Distances (optional)
-    std::optional<double> D_Hb, D_Hyd, D_Io, D_Me, D_Ar, D_Pic, D_WHb;
-    std::optional<double> d_Hb, d_Hyd, d_Io, d_Me, d_Ar, d_Pic, d_WHb;
+    std::optional<double> D_Hb, D_Hyd, D_Io, D_Me, D_Ar, D_Pic, D_WHb, D_Xb, D_Xpi;
+    std::optional<double> d_Hb, d_Hyd, d_Io, d_Me, d_Ar, d_Pic, d_WHb, d_Xb, d_Xpi;
 
     // Angles (optional), in degrees
     std::optional<double> a_H, at_H;
     std::optional<double> a_ArFF, at_ArFF;
     std::optional<double> a_ArEF, at_ArEF;
     std::optional<double> a_Pic, at_Pic;
+    std::optional<double> a_Xd, at_Xd;  // halogen bond angle at the halogen
+    std::optional<double> a_Xa, at_Xa;  // halogen bond angle at the acceptor
 };
 
 // 1) IChem IFP protein.mol2 ligand.mol2 -> list of interactions
