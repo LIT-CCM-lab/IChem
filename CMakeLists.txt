@@ -173,6 +173,7 @@ ichem_module(ICInteract
         source/sources/ICInteract/rules/ionic.cpp
         source/sources/ICInteract/rules/pication.cpp
         source/sources/ICInteract/rules/metal.cpp
+        source/sources/ICInteract/rules/halogen.cpp
         source/sources/ICInteract/filters.cpp
         source/sources/ICInteract/pipeline.cpp
     DEPENDS ICCore ICPharm

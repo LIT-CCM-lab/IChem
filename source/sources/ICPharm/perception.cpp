@@ -58,7 +58,9 @@ PerceptionRules PerceptionRules::defaults(const PerceptionOptions& options)
         rules.add(std::make_unique<HydrophobicAtom>(options.environmentRadius, options.minHydrophobicPercent));
     else
         rules.add(std::make_unique<HydrophobicAtom>());
-    rules.add(std::make_unique<AromaticRing>());
+    rules.add(std::make_unique<AromaticRing>())
+         .add(std::make_unique<HalogenDonor>())
+         .add(std::make_unique<HalogenAcceptor>());
     return rules;
 }
 

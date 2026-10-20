@@ -15,6 +15,8 @@ std::string_view kindName(InteractionKind kind)
     case InteractionKind::IONIC:           return "Ionic";
     case InteractionKind::PI_CATION:       return "Pi/Cation";
     case InteractionKind::METAL:           return "Metal_Acceptor";
+    case InteractionKind::HALOGEN_BOND:    return "Halogen_Bond";
+    case InteractionKind::HALOGEN_PI:      return "Halogen_Pi";
     }
     return "Unknown";
 }
@@ -119,6 +121,8 @@ int legacyBit(InteractionKind kind, Side role, Side reference)
     case InteractionKind::PI_CATION:       return 7;
     case InteractionKind::METAL:           return 8;
     case InteractionKind::WEAK_HBOND:      return onReference ? 9 : 10;
+    case InteractionKind::HALOGEN_BOND:
+    case InteractionKind::HALOGEN_PI:      return -1;
     }
     return -1;
 }

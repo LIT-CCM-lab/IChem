@@ -193,6 +193,44 @@ private:
     DistanceWindow distance_;
 };
 
+/**
+ * @brief Halogen bond: halogen and acceptor within the distance window, the
+ * angle R-X...A at the halogen within the donor window, and the angle X...A-Y
+ * within the acceptor window for every heavy-atom neighbour Y of the acceptor
+ * (no test for an acceptor without one, e.g. a water oxygen). Reported angle:
+ * R-X...A.
+ */
+class HalogenBondRule final : public InteractionRule
+{
+public:
+    explicit HalogenBondRule(const HalogenBondParameters& params) : params_(params) {}
+    std::vector<InteractionKind> kinds() const override { return {InteractionKind::HALOGEN_BOND}; }
+    double cutoff() const override { return params_.distance.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::HALOGEN_DONOR).add(PharmacophoreType::HALOGEN_ACCEPTOR); }
+    void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
+
+private:
+    HalogenBondParameters params_;
+};
+
+/**
+ * @brief Halogen-pi: halogen and aromatic ring centroid within the pi distance
+ * window, and the angle R-X...centroid at the halogen within the donor window.
+ * Reported angle: R-X...centroid.
+ */
+class HalogenPiRule final : public InteractionRule
+{
+public:
+    explicit HalogenPiRule(const HalogenBondParameters& params) : params_(params) {}
+    std::vector<InteractionKind> kinds() const override { return {InteractionKind::HALOGEN_PI}; }
+    double cutoff() const override { return params_.piDistance.max; }
+    ICPharm::PharmacophoreNeeds needs() const override { return ICPharm::PharmacophoreNeeds().add(PharmacophoreType::HALOGEN_DONOR).add(PharmacophoreType::AROMATIC_RING); }
+    void detect(const PartnerFrame& a, const PartnerFrame& b, RuleOutput& out) const override;
+
+private:
+    HalogenBondParameters params_;
+};
+
 }
 
 #endif // ICINTERACT_RULES_H

@@ -26,6 +26,8 @@ DetectionPipeline::DetectionPipeline(const DetectionSettings& settings) : settin
     all.push_back(std::make_unique<IonicRule>(p.ionic));
     all.push_back(std::make_unique<PiCationRule>(p.piCation));
     all.push_back(std::make_unique<MetalRule>(p.metal));
+    all.push_back(std::make_unique<HalogenBondRule>(p.halogenBond));
+    all.push_back(std::make_unique<HalogenPiRule>(p.halogenBond));
     for (auto& rule : all)
     {
         const std::vector<InteractionKind> kinds = rule->kinds();

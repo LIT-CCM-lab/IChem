@@ -14,6 +14,7 @@
  *  - a metal is never a cation (it is a METAL pharmacophore);
  *  - a metal acceptor is an H-bond acceptor, or an anionic N, O or S (no
  *    nitrogen-sulfur special case).
+ * The halogen bond donors and acceptors have no legacy counterpart.
  */
 namespace ICPharm
 {
@@ -156,6 +157,31 @@ public:
     void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
     void locate(const PharmacophoreModel& model, PharmacophoreIndex first, PharmacophoreIndex last,
                 const ICCore::Conformation& conformation, PharmacophoreSet::Writer& out) const override;
+};
+
+/**
+ * @brief Halogen bond donor: a neutral chlorine, bromine or iodine bonded to
+ * exactly one atom, not a hydrogen (fluorine has no sigma-hole in practice).
+ * Direction 0: the bonded atom.
+ */
+class HalogenDonor final : public PharmacophoreRule
+{
+public:
+    PharmacophoreType type() const override { return PharmacophoreType::HALOGEN_DONOR; }
+    void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
+};
+
+/**
+ * @brief Halogen bond acceptor: an H-bond acceptor, or a sulfur with at most
+ * two neighbours and no positive charge (thioether, thiol, thiolate, thione;
+ * not a sulfoxide or a sulfone). Directions: its heavy-atom neighbours, in
+ * neighbour order.
+ */
+class HalogenAcceptor final : public PharmacophoreRule
+{
+public:
+    PharmacophoreType type() const override { return PharmacophoreType::HALOGEN_ACCEPTOR; }
+    void define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const override;
 };
 
 }

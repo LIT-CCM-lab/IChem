@@ -130,4 +130,36 @@ void AromaticRing::locate(const PharmacophoreModel& model, PharmacophoreIndex fi
     }
 }
 
+void HalogenDonor::define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const
+{
+    const ICCore::Topology& topology = input.topology();
+    for (AtomIndex a = 0; a < topology.numAtoms(); ++a)
+    {
+        const std::uint8_t z = topology.atomicNumber(a);
+        if ((z != 17 && z != 35 && z != 53) || !input.inRegion(a) || topology.formalCharge(a) != 0) continue;
+        const auto neighbours = topology.neighbours(a);
+        if (neighbours.size() != 1 || topology.atomicNumber(neighbours[0]) == 1) continue;
+        out.add(type(), topology.atomResidue(a), a, {&a, 1}, neighbours);
+    }
+}
+
+void HalogenAcceptor::define(const PerceptionInput& input, PharmacophoreModel::Builder& out) const
+{
+    const ICCore::Topology& topology = input.topology();
+    std::vector<AtomIndex> heavy;
+    for (AtomIndex a = 0; a < topology.numAtoms(); ++a)
+    {
+        if (!input.inRegion(a)) continue;
+        const auto neighbours = topology.neighbours(a);
+        const bool sulfur = topology.atomicNumber(a) == 16 && neighbours.size() <= 2
+                         && topology.formalCharge(a) <= 0 && topology.perceivedCharge(a) <= 0;
+        if (!input.sites.features(a).has(Feature::ACCEPTOR) && !sulfur) continue;
+
+        heavy.clear();
+        for (const AtomIndex n : neighbours)
+            if (topology.atomicNumber(n) != 1) heavy.push_back(n);
+        out.add(type(), topology.atomResidue(a), a, {&a, 1}, heavy);
+    }
+}
+
 }

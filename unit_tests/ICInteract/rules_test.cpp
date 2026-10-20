@@ -254,6 +254,144 @@ void testHydrophobic()
     CHECK(pipeline.detect(a.frame(), far.frame()).empty());
 }
 
+/** @brief Halogen on the origin, bonded to a carbon 1.76 A away at `angle` degrees from the x axis */
+void halogenDonor(Partner& p, double angle, std::uint8_t element = 17)
+{
+    const double t = angle * M_PI / 180;
+    const AtomIndex x = p.atom(element, {0, 0, 0});
+    const AtomIndex c = p.atom(6, {1.76 * std::cos(t), 1.76 * std::sin(t), 0});
+    p.bond(x, c);
+    p.build();
+}
+
+/** @brief Carbonyl oxygen at (d, 0, 0); angle origin...O-C of `angle` degrees */
+void carbonylAcceptor(Partner& p, double d, double angle)
+{
+    const double t = M_PI - angle * M_PI / 180;
+    const AtomIndex o = p.atom(8, {d, 0, 0}, flags({AtomFlag::ACCEPTOR}));
+    const AtomIndex c = p.atom(6, {d + 1.23 * std::cos(t), 1.23 * std::sin(t), 0});
+    p.bond(o, c);
+    p.build();
+}
+
+/** @brief Halogen bonds: distance, angle at the halogen, angle at the acceptor, both directions */
+void testHalogenBonds()
+{
+    const DetectionPipeline pipeline{DetectionSettings{}};
+    auto count = [&](const Partner& a, const Partner& b) {
+        return ofKind(pipeline.detect(a.frame(), b.frame()), InteractionKind::HALOGEN_BOND).size();
+    };
+
+    // C-Cl...O=C: linear at the chlorine, 120 degrees at the oxygen
+    Partner linear, carbonyl;
+    halogenDonor(linear, 180);
+    carbonylAcceptor(carbonyl, 3.0, 120);
+    const auto rows = ofKind(pipeline.detect(linear.frame(), carbonyl.frame()), InteractionKind::HALOGEN_BOND);
+    CHECK(rows.size() == 1);
+    if (rows.size() == 1)
+    {
+        CHECK(rows[0].role == Side::A);
+        CHECK(near(rows[0].distance, 3.0));
+        CHECK(near(rows[0].angle, M_PI));
+        CHECK(linear.frame().pharmacophores().anchor(rows[0].anchorA) == 0);
+        CHECK(carbonyl.frame().pharmacophores().anchor(rows[0].anchorB) == 0);
+    }
+    const auto swapped = ofKind(pipeline.detect(carbonyl.frame(), linear.frame()), InteractionKind::HALOGEN_BOND);
+    CHECK(swapped.size() == 1 && swapped[0].role == Side::B);
+    CHECK(rows.size() == 1 && swapped.size() == 1 && rows[0].distance == swapped[0].distance
+          && rows[0].angle == swapped[0].angle);
+    CHECK(pipeline.detect(linear.frame(), carbonyl.frame()).size() == 1);  // no other kind
+
+    // Distance window 2.3-4.0 A
+    Partner near4, far4, tooClose;
+    carbonylAcceptor(near4, 3.99, 120);
+    carbonylAcceptor(far4, 4.01, 120);
+    carbonylAcceptor(tooClose, 2.25, 120);
+    CHECK(count(linear, near4) == 1);
+    CHECK(count(linear, far4) == 0);
+    CHECK(count(linear, tooClose) == 0);
+
+    // Angle C-X...O within 165 +/- 30 degrees
+    Partner open136, open134;
+    halogenDonor(open136, 136);
+    halogenDonor(open134, 134);
+    CHECK(count(open136, carbonyl) == 1);
+    CHECK(count(open134, carbonyl) == 0);
+
+    // Angle X...O-C within 120 +/- 30 degrees
+    Partner side91, side89, side149, side151;
+    carbonylAcceptor(side91, 3.0, 91);
+    carbonylAcceptor(side89, 3.0, 89);
+    carbonylAcceptor(side149, 3.0, 149);
+    carbonylAcceptor(side151, 3.0, 151);
+    CHECK(count(linear, side91) == 1);
+    CHECK(count(linear, side89) == 0);
+    CHECK(count(linear, side149) == 1);
+    CHECK(count(linear, side151) == 0);
+
+    // Every heavy neighbour of the acceptor is tested; none for a water oxygen
+    auto sulfur = [](Partner& p, double angle1, double angle2) {
+        const AtomIndex s = p.atom(16, {3.0, 0, 0});
+        for (const double angle : {angle1, angle2})
+        {
+            const double t = M_PI - angle * M_PI / 180;
+            p.bond(s, p.atom(6, {3.0 + 1.82 * std::cos(t), 0, 1.82 * std::sin(t)}));
+        }
+        p.build();
+    };
+    Partner thioether, oneOut, water;
+    sulfur(thioether, 115, 100);
+    sulfur(oneOut, 115, 60);
+    CHECK(count(linear, thioether) == 1);
+    CHECK(count(linear, oneOut) == 0);
+    const AtomIndex ow = water.atom(8, {3.0, 0, 0}, flags({AtomFlag::ACCEPTOR}));
+    for (const double y : {0.96, -0.96})
+    {
+        const AtomIndex h = water.atom(1, {3.0, y, 0});
+        water.bond(ow, h);
+    }
+    water.build();
+    CHECK(count(linear, water) == 1);
+
+    // Bromine and iodine are donors, fluorine is not
+    Partner bromine, iodine, fluorine;
+    halogenDonor(bromine, 180, 35);
+    halogenDonor(iodine, 180, 53);
+    halogenDonor(fluorine, 180, 9);
+    CHECK(count(bromine, carbonyl) == 1);
+    CHECK(count(iodine, carbonyl) == 1);
+    CHECK(count(fluorine, carbonyl) == 0);
+}
+
+/** @brief Halogen-pi: distance to the centroid and angle at the halogen, both directions */
+void testHalogenPi()
+{
+    const DetectionPipeline pipeline{DetectionSettings{}};
+
+    // Chlorine 3.5 A above the centroid; its carbon tilted by `tilt` degrees from the normal
+    auto above = [](Partner& p, double height, double tilt) {
+        const double t = tilt * M_PI / 180;
+        const AtomIndex x = p.atom(17, {0, 0, height});
+        const AtomIndex c = p.atom(6, {1.76 * std::sin(t), 0, height + 1.76 * std::cos(t)});
+        p.bond(x, c);
+        p.build();
+    };
+    Partner ring, straight, tilted, high;
+    ring.benzene({0, 0, 0});
+    ring.build();
+    above(straight, 3.5, 0);
+    above(tilted, 3.5, 50);  // angle C-Cl...centroid 130 degrees
+    above(high, 4.1, 0);
+
+    const auto direct  = ofKind(pipeline.detect(straight.frame(), ring.frame()), InteractionKind::HALOGEN_PI);
+    const auto swapped = ofKind(pipeline.detect(ring.frame(), straight.frame()), InteractionKind::HALOGEN_PI);
+    CHECK(direct.size() == 1 && direct[0].role == Side::A && near(direct[0].distance, 3.5) && near(direct[0].angle, M_PI));
+    CHECK(swapped.size() == 1 && swapped[0].role == Side::B);
+    CHECK(ofKind(pipeline.detect(tilted.frame(), ring.frame()), InteractionKind::HALOGEN_PI).empty());
+    CHECK(ofKind(pipeline.detect(high.frame(), ring.frame()), InteractionKind::HALOGEN_PI).empty());
+    CHECK(ofKind(pipeline.detect(straight.frame(), ring.frame()), InteractionKind::HALOGEN_BOND).empty());
+}
+
 ////////////////////////////////// REAL COMPLEXES //////////////////////////////////
 
 ICCore::Record readReceptor(const std::string& path)
@@ -294,6 +432,10 @@ void testNeeds()
     CHECK(needsOf({InteractionKind::METAL, InteractionKind::IONIC}, false)
           == PharmacophoreNeeds().add(PharmacophoreType::METAL).add(PharmacophoreType::METAL_ACCEPTOR)
                                  .add(PharmacophoreType::CATION).add(PharmacophoreType::ANION));
+    CHECK(needsOf({InteractionKind::HALOGEN_BOND}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::HALOGEN_DONOR).add(PharmacophoreType::HALOGEN_ACCEPTOR));
+    CHECK(needsOf({InteractionKind::HALOGEN_PI}, false)
+          == PharmacophoreNeeds().add(PharmacophoreType::HALOGEN_DONOR).add(PharmacophoreType::AROMATIC_RING));
 
     // Reading the points of a type that was not located is an error
     Partner a;
@@ -418,6 +560,8 @@ int main()
         testPiCation();
         testStacking();
         testHydrophobic();
+        testHalogenBonds();
+        testHalogenPi();
         testNeeds();
         testComplexes();
     }

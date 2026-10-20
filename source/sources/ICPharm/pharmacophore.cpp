@@ -25,6 +25,8 @@ std::string_view typeName(PharmacophoreType type)
     case PharmacophoreType::METAL_ACCEPTOR:   return "MetalAcceptor";
     case PharmacophoreType::HYDROPHOBIC:      return "Hydrophobic";
     case PharmacophoreType::AROMATIC_RING:    return "AromaticRing";
+    case PharmacophoreType::HALOGEN_DONOR:    return "HalogenDonor";
+    case PharmacophoreType::HALOGEN_ACCEPTOR: return "HalogenAcceptor";
     }
     return "Unknown";
 }

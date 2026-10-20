@@ -81,6 +81,46 @@ std::vector<AtomIndex> featureAtoms(const ICCore::SiteIndex& sites, Feature feat
     return atoms;
 }
 
+std::vector<AtomIndex> heavyNeighbours(const ICCore::Topology& top, AtomIndex a)
+{
+    std::vector<AtomIndex> atoms;
+    for (const AtomIndex n : top.neighbours(a))
+        if (top.atomicNumber(n) != 1) atoms.push_back(n);
+    return atoms;
+}
+
+/** @brief Halogen bond donors and acceptors, by brute force */
+std::vector<AtomIndex> halogenAtoms(const ICCore::SiteIndex& sites, bool donors)
+{
+    const ICCore::Topology& top = sites.topology();
+    std::vector<AtomIndex> atoms;
+    for (AtomIndex a = 0; a < top.numAtoms(); ++a)
+    {
+        const std::uint8_t z = top.atomicNumber(a);
+        const std::size_t n = top.neighbours(a).size();
+        if (donors ? (z == 17 || z == 35 || z == 53) && n == 1 && heavyNeighbours(top, a).size() == 1
+                   : sites.features(a).has(Feature::ACCEPTOR) || (z == 16 && n <= 2 && top.perceivedCharge(a) <= 0))
+            atoms.push_back(a);
+    }
+    return atoms;
+}
+
+/** @brief Atoms giving the directions of an atom pharmacophore */
+std::vector<AtomIndex> expectedDirections(const ICCore::SiteIndex& sites, PharmacophoreType type, AtomIndex a)
+{
+    switch (type)
+    {
+    case PharmacophoreType::HB_DONOR:
+    case PharmacophoreType::WEAK_HB_DONOR:
+        return {sites.hydrogens(a).begin(), sites.hydrogens(a).end()};
+    case PharmacophoreType::HALOGEN_DONOR:
+    case PharmacophoreType::HALOGEN_ACCEPTOR:
+        return heavyNeighbours(sites.topology(), a);
+    default:
+        return {};
+    }
+}
+
 /** @brief Default definitions against the atom features and the ring geometry */
 void testDefaults(const ICCore::Record& record)
 {
@@ -99,6 +139,8 @@ void testDefaults(const ICCore::Record& record)
     CHECK(anchors(set, PharmacophoreType::METAL_ACCEPTOR)   == featureAtoms(sites, Feature::ACCEPTOR));
     CHECK(anchors(set, PharmacophoreType::HYDROPHOBIC)      == featureAtoms(sites, Feature::HYDROPHOBIC));
     CHECK(set.ofType(PharmacophoreType::AROMATIC_RING).size() == sites.aromaticRings().size());
+    CHECK(anchors(set, PharmacophoreType::HALOGEN_DONOR)    == halogenAtoms(sites, true));
+    CHECK(anchors(set, PharmacophoreType::HALOGEN_ACCEPTOR) == halogenAtoms(sites, false));
 
     for (PharmacophoreIndex p = 0; p < set.size(); ++p)
     {
@@ -109,13 +151,12 @@ void testDefaults(const ICCore::Record& record)
         CHECK(same(set.point(p), conf.position(a)));
         CHECK(set.members(p).size() == 1 && set.members(p)[0] == a);
 
-        const bool donor = set.type(p) == PharmacophoreType::HB_DONOR || set.type(p) == PharmacophoreType::WEAK_HB_DONOR;
-        const auto hydrogens = sites.hydrogens(a);
-        CHECK(set.numDirections(p) == (donor ? hydrogens.size() : 0));
-        for (std::size_t k = 0; donor && k < hydrogens.size(); ++k)
+        const std::vector<AtomIndex> directions = expectedDirections(sites, set.type(p), a);
+        CHECK(set.numDirections(p) == directions.size());
+        for (std::size_t k = 0; k < std::min(directions.size(), set.numDirections(p)); ++k)
         {
-            CHECK(set.directionAtom(p, k) == hydrogens[k]);
-            CHECK(same(set.directionEnd(p, k), conf.position(hydrogens[k])));
+            CHECK(set.directionAtom(p, k) == directions[k]);
+            CHECK(same(set.directionEnd(p, k), conf.position(directions[k])));
         }
     }
 
@@ -367,6 +408,92 @@ void testCharges()
     CHECK(bare.build(pipeline, &bareConf, {})->perceivedCharge(bareN) == 0);
 }
 
+/**
+ * @brief Halogen bond donors (C-Cl, C-Br, C-I; not F, iodide, H-Cl or a
+ * halogen with two neighbours) and acceptors (H-bond acceptors, divalent
+ * sulfur; not sulfoxide or sulfone), with their direction atoms
+ */
+void testHalogens()
+{
+    using ICCore::BondOrder;
+
+    ICCore::TopologyBuilder builder;
+    const ICCore::ChainIndex chain = builder.addChain("A");
+    const ICCore::ResidueIndex residue = builder.addResidue("LIG", 1, chain);
+    std::size_t n = 0;
+    auto atom = [&](std::uint8_t z, const char* type) {
+        return builder.addAtom({"X" + std::to_string(n++), type, z, static_cast<std::int32_t>(n), 0.0, 0.0, residue});
+    };
+    auto bonded = [&](AtomIndex x, std::uint8_t z, const char* type) {
+        const AtomIndex a = atom(z, type);
+        builder.addBond(x, a, BondOrder::SINGLE);
+        return a;
+    };
+
+    const AtomIndex c1 = atom(6, "C.ar"), cl = bonded(c1, 17, "Cl");
+    const AtomIndex c2 = atom(6, "C.3"),  br = bonded(c2, 35, "Br");
+    const AtomIndex c3 = atom(6, "C.ar"), io = bonded(c3, 53, "I");
+    const AtomIndex c4 = atom(6, "C.3");
+    bonded(c4, 9, "F");
+    atom(53, "I");                                        // iodide
+    const AtomIndex hcl = atom(17, "Cl");
+    bonded(hcl, 1, "H");
+    const AtomIndex bridge = atom(17, "Cl");              // two neighbours
+    bonded(bridge, 6, "C.3");
+    bonded(bridge, 6, "C.3");
+
+    const AtomIndex c5 = atom(6, "C.2"), o = atom(8, "O.2");
+    builder.addBond(c5, o, BondOrder::DOUBLE);
+    const AtomIndex water = atom(8, "O.3");
+    bonded(water, 1, "H");
+    bonded(water, 1, "H");
+    const AtomIndex c6 = atom(6, "C.3"), thioether = bonded(c6, 16, "S.3");
+    const AtomIndex c7 = bonded(thioether, 6, "C.3");
+    const AtomIndex c8 = atom(6, "C.3"), thiol = bonded(c8, 16, "S.3");
+    bonded(thiol, 1, "H");
+    const AtomIndex sulfoxide = atom(16, "S.O");
+    bonded(sulfoxide, 6, "C.3");
+    bonded(sulfoxide, 6, "C.3");
+    builder.addBond(sulfoxide, atom(8, "O.2"), BondOrder::DOUBLE);
+    const AtomIndex sulfone = atom(16, "S.O2");
+    bonded(sulfone, 6, "C.3");
+    bonded(sulfone, 6, "C.3");
+    builder.addBond(sulfone, atom(8, "O.2"), BondOrder::DOUBLE);
+    builder.addBond(sulfone, atom(8, "O.2"), BondOrder::DOUBLE);
+
+    for (const AtomIndex a : {o, water})
+    {
+        ICCore::AtomFlags f;
+        f.set(ICCore::AtomFlag::ACCEPTOR);
+        builder.setAtomFlags(a, f);
+    }
+    ICCore::PerceptionPipeline pipeline;
+    pipeline.add(std::make_shared<ICPerceive::FormalChargePerceiver>());
+    ICCore::Conformation conf(builder.numAtoms());
+    const auto top = builder.build(pipeline, &conf, {});
+    const ICCore::SiteIndex sites(*top);
+    const PharmacophoreSet set = PerceptionRules::defaults().perceive(sites, conf);
+
+    CHECK(anchors(set, PharmacophoreType::HALOGEN_DONOR) == std::vector<AtomIndex>{cl, br, io});
+    CHECK(anchors(set, PharmacophoreType::HALOGEN_ACCEPTOR) == std::vector<AtomIndex>{o, water, thioether, thiol});
+
+    auto directions = [&](PharmacophoreType type, std::size_t k) {
+        std::vector<AtomIndex> atoms;
+        const PharmacophoreIndex p = set.ofType(type)[k];
+        for (std::size_t d = 0; d < set.numDirections(p); ++d) atoms.push_back(set.directionAtom(p, d));
+        return atoms;
+    };
+    CHECK(directions(PharmacophoreType::HALOGEN_DONOR, 0) == std::vector<AtomIndex>{c1});
+    CHECK(directions(PharmacophoreType::HALOGEN_DONOR, 2) == std::vector<AtomIndex>{c3});
+    CHECK(directions(PharmacophoreType::HALOGEN_ACCEPTOR, 0) == std::vector<AtomIndex>{c5});
+    CHECK(directions(PharmacophoreType::HALOGEN_ACCEPTOR, 1).empty());
+    CHECK(directions(PharmacophoreType::HALOGEN_ACCEPTOR, 2) == (std::vector<AtomIndex>{c6, c7}));
+    CHECK(directions(PharmacophoreType::HALOGEN_ACCEPTOR, 3) == std::vector<AtomIndex>{c8});
+
+    // The sulfur acceptors are halogen bond acceptors only
+    CHECK(anchors(set, PharmacophoreType::HB_ACCEPTOR) == (std::vector<AtomIndex>{o, water}));
+}
+
 }
 
 int main()
@@ -378,6 +505,7 @@ int main()
     try
     {
         testCharges();
+        testHalogens();
         for (const char* entry : {"1eou", "2rh1", "4d3j"})
         {
             const ICCore::Record receptor = readReceptor(PROTLIG + entry + "/protein.mol2");

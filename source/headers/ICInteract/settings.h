@@ -28,10 +28,12 @@ enum class InteractionKind : std::uint8_t
     WEAK_HBOND,      /*!< Role: the donor partner */
     IONIC,           /*!< Role: the cation partner */
     PI_CATION,       /*!< Role: the ring partner */
-    METAL            /*!< Role: the metal partner */
+    METAL,           /*!< Role: the metal partner */
+    HALOGEN_BOND,    /*!< Halogen to an N, O or S acceptor. Role: the halogen partner */
+    HALOGEN_PI       /*!< Halogen to an aromatic ring. Role: the halogen partner */
 };
 
-inline constexpr std::size_t NUM_KINDS = 8;
+inline constexpr std::size_t NUM_KINDS = 10;
 
 std::string_view kindName(InteractionKind kind);
 
@@ -79,6 +81,23 @@ struct StackingParameters
     double edgeTolerance = M_PI / 3;
 };
 
+/**
+ * @brief Halogen bonds (PLIP defaults, from Auffinger et al. 2004): the
+ * halogen-acceptor distance, the angle R-X...A at the halogen X (R: the atom
+ * bonded to it) and the angle X...A-Y at the acceptor, for each heavy-atom
+ * neighbour Y (radian). Halogen-pi: the halogen-ring centroid distance and the
+ * same angle at the halogen.
+ */
+struct HalogenBondParameters
+{
+    DistanceWindow distance{2.3, 4.0};
+    DistanceWindow piDistance{2.3, 4.0};
+    double donorAngle        = 165 * (M_PI / 180);
+    double donorTolerance    = 30 * (M_PI / 180);
+    double acceptorAngle     = 120 * (M_PI / 180);
+    double acceptorTolerance = 30 * (M_PI / 180);
+};
+
 /** @brief Thresholds of every rule, with the legacy defaults */
 struct DetectionParameters
 {
@@ -89,6 +108,7 @@ struct DetectionParameters
     DistanceWindow     ionic{2.3, 4.0};
     PiCationParameters piCation;
     DistanceWindow     metal{1.8, 2.8};
+    HalogenBondParameters halogenBond;
 };
 
 /** @brief Stackings between two fused ring systems */

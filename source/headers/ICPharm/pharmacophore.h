@@ -47,10 +47,12 @@ enum class PharmacophoreType : std::uint8_t
     METAL,
     METAL_ACCEPTOR,    /*!< Atom able to coordinate a metal */
     HYDROPHOBIC,
-    AROMATIC_RING      /*!< Point: centroid; directions: ring normal, then the normal at each member */
+    AROMATIC_RING,     /*!< Point: centroid; directions: ring normal, then the normal at each member */
+    HALOGEN_DONOR,     /*!< Cl, Br or I; direction: the atom it is bonded to */
+    HALOGEN_ACCEPTOR   /*!< N, O or S with a lone pair; directions: its heavy-atom neighbours */
 };
 
-inline constexpr std::size_t NUM_PHARMACOPHORE_TYPES = 10;
+inline constexpr std::size_t NUM_PHARMACOPHORE_TYPES = 12;
 
 std::string_view typeName(PharmacophoreType type);
 
