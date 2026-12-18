@@ -19,11 +19,28 @@ of the default build, and is skipped when these tools are missing. It writes:
   - `classes_<Module>.svg`: classes of a module with inheritance (hollow
     triangle), members held by value or in containers (diamond on the owner)
     and members held by pointer, reference or span (dashed arrow); classes of
-    other modules are grey;
+    other modules are grey. The IChem 6 modules are drawn in UML with their
+    members (`+` public, `#` protected, `-` private; static underlined,
+    abstract in italics; private methods left out and counted) and their
+    enumerations; hovering a member shows its declaration and description;
+  - `classes_<Module>.html` (IChem 6 modules): the diagram and a reference of
+    the classes, members, enumerations and functions of the module, with their
+    descriptions;
   - the same diagrams as Mermaid text (`.mmd`), and `modules.md`, a table of
     the modules (files, lines, classes, dependencies).
 
-`uml.py --members` adds the fields and public methods to the class boxes.
+The descriptions are the doc comments of the headers: `/** @brief ... */`
+above a declaration, `/*!< ... */` after it (doxygen brief, else the first
+sentence of the description).
+
+```bash
+python3 devdocs/uml.py --source source --xml build/devdocs/xml --undocumented
+```
+
+lists the classes, fields, public or protected methods, enumerations (and
+values) and functions of the IChem 6 headers without one (exit status 1 when
+there is any). `uml.py --members` also
+adds the fields and public methods to the legacy class boxes.
 
 ## Module layers
 

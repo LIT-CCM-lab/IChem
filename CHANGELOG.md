@@ -211,6 +211,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the `#include` lines (the includes that make dependency cycles in red)
   and one class diagram per module, as SVG and Mermaid. `devdocs/README.md`
   gives the purpose of each module.
+- Class diagrams of the IChem 6 modules with their members (UML visibility,
+  types, signatures; private methods left out) and enumerations, and one page
+  per module (`classes_<Module>.html`) with the diagram and a reference of its
+  classes, members, enumerations and functions (descriptions from the doc
+  comments of the headers); `uml.py --undocumented` lists what has none.
 - MOL2 reader rebuilt block by block: one class per block (MOLECULE, ATOM,
   BOND, SUBSTRUCTURE) with its data and how it is read (`mol2_blocks`), a
   record reader driven by a table of block readers (`Mol2Format`: blocks

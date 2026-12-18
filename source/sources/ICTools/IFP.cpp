@@ -244,6 +244,7 @@ void IChemSwitch::helpIFP() const {
         << "  IChem --all -multi paired IFP -r conf1.mol2 conf2.mol2 -l poses.mol2\n"
         << "  IChem --old IFP protein.mol2 ligand.mol2\n"
         << "  IChem --weakh IFP protein.mol2 ligand.mol2 ligand_ref.mol2\n"
+        << "  IChem --xbond -at_Xa 40 IFP protein.mol2 ligand.mol2\n"
         << "  IChem -d_Hyd 3.34 -D_Hyd 4.81 --basic IFP protein1.mol2 ligand1.mol2 protein2.mol2 ligand2.mol2\n"
         << "\n"
         << "---------------------------------------------------------------------------\n\n";

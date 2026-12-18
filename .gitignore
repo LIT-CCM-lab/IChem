@@ -56,3 +56,4 @@ __pycache__/
 # this ignore on the .local variant.
 .claude/
 CLAUDE.local.md
+CLAUDE.md
